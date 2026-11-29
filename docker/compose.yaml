@@ -1,11 +1,13 @@
 # The simulation host next to the local Appwrite (stack decision 1,
 # hosting). One service per group of maps: each container claims the running
 # battles of its maps (`bt_battles.host` = its hostname) and runs them, and
-# writes where clients reach it in `bt_hosts` (M6 Issue 6). Besides the full
-# map saint_lo, this host serves its 1 km slice saint_lo_1km, the map of the
-# playtest (docs/battle_team/playtest.md). Every map served must be in the
-# image: `docker/prepare.sh saint_lo saint_lo_1km`, then `docker build`, and
-# a host started on an image without one of its maps does not start.
+# writes where clients reach it in `bt_hosts` (M6 Issue 6). host-saint-lo
+# serves the full map saint_lo and its 1 km slice saint_lo_1km, the map of the
+# playtest (docs/battle_team/playtest.md); host-3x2 the five 3 × 2 km maps of
+# battle_map (maps/README.md). Every map served must be in the image:
+#   docker/prepare.sh saint_lo saint_lo_1km arlay charezier la_trinite vescles vieux
+# then `docker build`; a host started on an image without one of its maps
+# does not start.
 #
 #   APPWRITE_API_KEY=<key with tables and storage scopes> \
 #     docker compose -f docker/compose.yaml up -d
@@ -19,7 +21,8 @@
 # container's name on hermes-net (factory1, agents in containers); for
 # phones and browsers on the LAN, publish the port and use the laptop's
 # address, as for the local Appwrite:
-#   HOST_SAINT_LO_ADDRESS=http://<LAN_IP>:8081 docker compose ... up -d
+#   HOST_SAINT_LO_ADDRESS=http://<LAN_IP>:8081 \
+#     HOST_3X2_ADDRESS=http://<LAN_IP>:8083 docker compose ... up -d
 #
 # The `spare` profile starts a second container of the same map. Stop the
 # first and the spare takes its battles at its next look (10 s): a planned
@@ -74,9 +77,31 @@ services:
     volumes:
       - wal-saint-lo-b:/data
 
+  host-3x2:
+    <<: *host
+    hostname: host-3x2
+    command:
+      - --map
+      - arlay
+      - --map
+      - charezier
+      - --map
+      - la_trinite
+      - --map
+      - vescles
+      - --map
+      - vieux
+      - --public-address
+      - ${HOST_3X2_ADDRESS:-http://host-3x2:8080}
+    ports:
+      - "8083:8080"
+    volumes:
+      - wal-3x2:/data
+
 volumes:
   wal-saint-lo:
   wal-saint-lo-b:
+  wal-3x2:
 
 networks:
   appwrite:
