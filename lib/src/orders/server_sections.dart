@@ -15,8 +15,9 @@ import 'package:battle_rules/battle_rules.dart';
 /// from the battle start ([ServerFireCheck]): when it is due, a unit on the
 /// field that sees an enemy unit within its weapon's range fires at the
 /// nearest with `fire_chance`, drawn with the battle's random. The shot is
-/// a `Fire` order, carried out and logged like any other (AI-08). Nothing
-/// is drawn when an enemy comes into range.
+/// a `Fire` order, carried out and logged like any other (AI-08): refused
+/// like any order when the unit lacks the AP, never waiting for them
+/// (decisions 228, 245). Nothing is drawn when an enemy comes into range.
 ///
 /// A listener (Observer): a unit that joins such a section, bought or
 /// turned, is first checked at the next check. A unit that leaves it, or

@@ -184,11 +184,18 @@ void main() {
       );
     });
 
-    test('HQ-34 a stored unit without AP deploys once they come back', () {
+    test('HQ-34 COMBAT-06 a stored unit without AP is refused, and deploys '
+        'once they come back', () {
       f.drain('soldier-4');
       expect(
+        refusalOf(const Deploy(unitId: 'soldier-4')),
+        equals('not_enough_ap'),
+      );
+
+      f.wait(const Duration(days: 1));
+      expect(
         eventsOf(const Deploy(unitId: 'soldier-4')).single,
-        isA<OrderDelayed>(),
+        isA<UnitDeployed>(),
       );
     });
 
@@ -346,8 +353,8 @@ void main() {
       expect(section('s-1').money, equals(economy.minStartingMoney));
       place('soldier-2', const CellRef(6, 2));
       expect(
-        eventsOf(const Deploy(unitId: 'soldier-1')).single,
-        isA<OrderDelayed>(),
+        refusalOf(const Deploy(unitId: 'soldier-1')),
+        equals('not_enough_ap'),
       );
     });
   });
@@ -902,9 +909,16 @@ void main() {
   group('a replay', () {
     test('of a section that buys, deploys, fights, stores itself and is '
         'locked for 24 hours reaches the live state', () {
+      // soldier-2 and soldier-3 walk 40 m and more: they hold the AP
+      // (COMBAT-06).
       void prepare(Battle battle) => battle.change(
-        (state) =>
+        (state) => _charged(
+          _charged(
             state.withSection(state.sections['s-2']!.withWallet(money: 1000)),
+            'soldier-2',
+          ),
+          'soldier-3',
+        ),
       );
       prepare(f.battle);
       final bought = f.entries.length + 1;
@@ -949,7 +963,8 @@ void main() {
               ),
             )
             .withUnit(
-              state.units['soldier-2']!.copyWith(
+              // It walks 60 m afterwards: it holds the AP (COMBAT-06).
+              _charged(state, 'soldier-2').units['soldier-2']!.copyWith(
                 cell: const CellRef(0, 2),
                 health: const Health(current: 1000, max: 1000),
                 weapon: WeaponState.ready(
@@ -978,4 +993,20 @@ void main() {
       expectReplay(f, prepare: prepare);
     });
   });
+}
+
+/// [state] where the unit [id] holds 10,000 AP from the battle's start, like
+/// the test unit (UNIT-44).
+BattleState _charged(BattleState state, String id) {
+  final unit = state.units[id]!;
+  return state.withUnit(
+    unit.copyWith(
+      pool: ApPool(
+        max: 10000,
+        recoveryDelayS: unit.pool.recoveryDelayS,
+        value: 10000,
+        updatedAt: Duration.zero,
+      ),
+    ),
+  );
 }

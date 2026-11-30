@@ -187,7 +187,7 @@ final class SectionOrders {
       lockedUntil: section.lockedUntil,
     );
     return switch (result) {
-      DeployRefused(reason: DeployRefusal.costAboveApMax) => const PlanRefused(
+      DeployRefused(reason: DeployRefusal.notEnoughAp) => const PlanRefused(
         ApRefused(),
       ),
       DeployRefused(:final reason) => refused(reason),

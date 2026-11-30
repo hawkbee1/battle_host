@@ -1,7 +1,6 @@
 import 'package:battle_host/battle_host.dart';
 import 'package:battle_pathfinding/battle_pathfinding.dart';
 import 'package:battle_protocol/battle_protocol.dart';
-import 'package:battle_rules/battle_rules.dart';
 import 'package:test/test.dart';
 
 import '../../helpers/orders.dart';
@@ -158,23 +157,13 @@ void main() {
       );
     });
 
-    test('COMBAT-06 refuses at the AP link an order above the AP maximum', () {
-      f.changeUnit(
-        'scout-1',
-        (unit) => unit.copyWith(
-          pool: ApPool(
-            max: 5,
-            recoveryDelayS: 3600,
-            value: 5,
-            updatedAt: Duration.zero,
-          ),
-        ),
-      );
+    test("COMBAT-06 refuses at the AP link an order beyond the unit's AP", () {
+      f.drain('scout-1');
 
       expectRefused(
         const Observe(unitId: 'scout-1'),
         CheckLink.ap,
-        'cost_above_ap_max',
+        'not_enough_ap',
       );
     });
 

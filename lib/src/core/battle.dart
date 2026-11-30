@@ -25,9 +25,9 @@ final class SectionUnlocks extends BattleTimer {
 }
 
 /// {@template run_order}
-/// The wait of [command] for AP or its weapon ends: it is checked again on
-/// the state of that time, then carried out or refused (COMBAT-06,
-/// deferred from M4.11).
+/// The wait of [command] for its weapon ends: it is checked again on the
+/// state of that time, then carried out or refused (Q-CBT-41, deferred
+/// from M4.11).
 /// {@endtemplate}
 final class RunOrder extends BattleTimer {
   /// {@macro run_order}
@@ -535,7 +535,7 @@ final class Battle {
     }
   }
 
-  /// The orders of [unitId] that wait for AP or its weapon (COMBAT-06),
+  /// The orders of [unitId] that wait for its weapon (Q-CBT-41),
   /// with the battle time each runs, in the order they run.
   List<(Duration, RunOrder)> waitingOf(String unitId) =>
       switch (_waiting[unitId]) {

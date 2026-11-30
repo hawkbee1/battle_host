@@ -86,7 +86,7 @@ void main() {
           .expand((entry) => entry.events)
           .whereType<Attacked>()
           .toList();
-      expect(attacks, hasLength(5));
+      expect(attacks, hasLength(6));
       expect(attacks.where((attack) => attack.hit), isNotEmpty);
       expect(
         attacks.expand((attack) => attack.impacts),
