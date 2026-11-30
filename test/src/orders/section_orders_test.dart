@@ -332,7 +332,7 @@ void main() {
               planData.battle.commanderDeath.moraleLoss,
         ),
       );
-      for (final id in ['soldier-1', 'medic-1', 'truck-1', 'artillery-1']) {
+      for (final id in ['soldier-1', 'medic-1', 'truck-1', 'mortar-1']) {
         expect(f.unit(id).location, isA<Stored>(), reason: id);
       }
       expect(events, contains(const UnitStored(unitId: 'medic-1')));

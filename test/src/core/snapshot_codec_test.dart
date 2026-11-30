@@ -81,7 +81,7 @@ Battle richBattle() {
           ),
         )
         .withUnit(
-          unit('artillery-1').copyWith(weapon: const WeaponState.unarmed()),
+          unit('mortar-1').copyWith(weapon: const WeaponState.unarmed()),
         )
         .withSection(
           SectionState(

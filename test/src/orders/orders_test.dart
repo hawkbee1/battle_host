@@ -1,5 +1,5 @@
 import 'package:battle_host/battle_host.dart';
-import 'package:battle_pathfinding/battle_pathfinding.dart';
+import 'package:battle_pathfinding/battle_pathfinding.dart' hide CraterDug;
 import 'package:battle_protocol/battle_protocol.dart';
 import 'package:battle_rules/battle_rules.dart';
 import 'package:test/test.dart';
@@ -175,11 +175,11 @@ void main() {
       );
     });
 
-    test('a carried unit and a unit with a loaded artillery piece do not '
+    test('a carried unit and a unit with a loaded mortar do not '
         'move', () {
       final to = centreOf(f.battle, const CellRef(1, 1));
       expect(
-        refusalOf(Move(unitId: 'artillery-1', to: to)),
+        refusalOf(Move(unitId: 'mortar-1', to: to)),
         equals('weapon_loaded'),
       );
       place('medic-1', const CellRef(2, 2));
@@ -494,9 +494,7 @@ void main() {
         f.changeUnit('helicopter-1', (unit) => unit.copyWith(flying: true));
 
         expect(
-          refusalOf(
-            const Fire(unitId: 'artillery-1', targetId: 'helicopter-1'),
-          ),
+          refusalOf(const Fire(unitId: 'mortar-1', targetId: 'helicopter-1')),
           equals('cannot_hit_flying'),
         );
       },
@@ -536,7 +534,7 @@ void main() {
         'scout reports', () {
       final events = eventsOf(
         FireAtPosition(
-          unitId: 'artillery-1',
+          unitId: 'mortar-1',
           target: centreOf(f.battle, const CellRef(6, 2)),
         ),
       );
@@ -553,13 +551,69 @@ void main() {
       );
       expect(
         refusalOf(
-          FireAtPosition(
-            unitId: 'artillery-1',
-            target: Position.metres(-9, 9, 9),
-          ),
+          FireAtPosition(unitId: 'mortar-1', target: Position.metres(-9, 9, 9)),
         ),
         equals('off_map'),
       );
+    });
+
+    test('decision 244 a pound is one shot per order', () {
+      final gun = planData.combat.weaponTypes['mortar']!;
+      final before = f.unit('mortar-1').pool.apAt(f.battle.time);
+
+      final events = eventsOf(
+        FireAtPosition(
+          unitId: 'mortar-1',
+          target: centreOf(f.battle, const CellRef(6, 2)),
+        ),
+      );
+
+      expect(events.whereType<Attacked>(), hasLength(1));
+      expect(
+        before - f.unit('mortar-1').pool.apAt(f.battle.time),
+        gun.apPerShot,
+      );
+      expect(f.unit('mortar-1').weapon.rounds, 0);
+      // No standing order: nothing waits, and no shot follows however long
+      // the battle goes on.
+      expect(f.battle.waitingOf('mortar-1'), isEmpty);
+      f.wait(const Duration(minutes: 2));
+      expect(
+        f.entries.expand((entry) => entry.events).whereType<Attacked>(),
+        hasLength(1),
+      );
+      expect(f.unit('mortar-1').weapon.rounds, 0);
+    });
+
+    test('COMBAT-55 a mortar shot splashes and deforms the ground', () {
+      f = OrdersFixture(seed: 50);
+      const aimed = CellRef(6, 2);
+      final gun = planData.combat.weaponTypes['mortar']!;
+      // An enemy and a friend on the aimed cell take the splash, whoever
+      // they are; soldier-3, 22 m away, takes none.
+      place('soldier-2', aimed);
+      place('soldier-1', aimed);
+
+      final events = eventsOf(
+        FireAtPosition(unitId: 'mortar-1', target: centreOf(f.battle, aimed)),
+      );
+
+      final attack = events.whereType<Attacked>().single;
+      expect(attack.hit, isTrue);
+      expect(
+        attack.impacts.map((i) => (i.targetId, i.friendly)),
+        unorderedEquals([('soldier-2', false), ('soldier-1', true)]),
+      );
+      final damage = gun.baseDamage;
+      expect(f.unit('soldier-2').health.current, 100 - damage);
+      expect(f.unit('soldier-1').health.current, 100 - damage);
+      expect(f.unit('soldier-3').health.current, 100);
+      final dug = events.whereType<CraterDug>().single;
+      expect(dug.radiusM, gun.splashRadiusM);
+      // A hit lands on the aimed point: its crater is dug there, on the
+      // ground.
+      final centre = centreOf(f.battle, aimed);
+      expect((dug.at.x, dug.at.y), (centre.x, centre.y));
     });
 
     test('COMBAT-12 a position nobody sees nor reports cannot be targeted', () {
@@ -580,7 +634,7 @@ void main() {
       expect(
         refusalOf(
           FireAtPosition(
-            unitId: 'artillery-1',
+            unitId: 'mortar-1',
             target: centreOf(f.battle, const CellRef(11, 7)),
           ),
         ),
@@ -633,7 +687,7 @@ void main() {
       expect(
         refusalOf(
           FireAimed(
-            unitId: 'artillery-1',
+            unitId: 'mortar-1',
             aim: Direction.of(1, 0, 0),
             fireTime: f.battle.time,
           ),
@@ -962,16 +1016,16 @@ void main() {
 
     test('COMBAT-05 an unload takes its time', () {
       expect(
-        eventsOf(const UnloadWeapon(unitId: 'artillery-1')),
+        eventsOf(const UnloadWeapon(unitId: 'mortar-1')),
         equals([
           const TimeOnlyStarted(
-            unitId: 'artillery-1',
+            unitId: 'mortar-1',
             action: TimeOnly.unloadWeapon,
-            endsAt: Duration(seconds: 30),
+            endsAt: Duration(seconds: 10),
           ),
         ]),
       );
-      expect(f.unit('artillery-1').weapon.loaded, isFalse);
+      expect(f.unit('mortar-1').weapon.loaded, isFalse);
     });
 
     test(
@@ -1113,7 +1167,6 @@ void main() {
         'medic-1',
         'engineer-1',
         'scout-1',
-        'soldier-4',
       ]) {
         expect(
           eventsOf(Embark(unitId: id, transportId: 'truck-1')),
@@ -1124,9 +1177,16 @@ void main() {
         refusalOf(const Embark(unitId: 'soldier-5', transportId: 'truck-1')),
         equals('transport_full'),
       );
-      place('artillery-1', const CellRef(2, 2));
+      // The mortar (weight 2) is no heavier than the truck takes a unit:
+      // only the six already aboard stop it.
+      place('mortar-1', const CellRef(2, 2));
       expect(
-        refusalOf(const Embark(unitId: 'artillery-1', transportId: 'truck-1')),
+        refusalOf(const Embark(unitId: 'mortar-1', transportId: 'truck-1')),
+        equals('transport_full'),
+      );
+      place('jeep-1', const CellRef(2, 2));
+      expect(
+        refusalOf(const Embark(unitId: 'jeep-1', transportId: 'truck-1')),
         equals('too_heavy'),
       );
       place('radio-1', const CellRef(2, 2));
@@ -1597,7 +1657,7 @@ void main() {
         ..send(const Fire(unitId: 'commander-1', targetId: 'soldier-2'))
         ..send(
           FireAtPosition(
-            unitId: 'artillery-1',
+            unitId: 'mortar-1',
             target: centreOf(f.battle, const CellRef(6, 2)),
           ),
         )
@@ -1609,7 +1669,7 @@ void main() {
           ),
         )
         ..send(const Reload(unitId: 'jeep-1'))
-        ..send(const UnloadWeapon(unitId: 'artillery-1'))
+        ..send(const UnloadWeapon(unitId: 'mortar-1'))
         ..send(const TakeOff(unitId: 'helicopter-1'))
         ..send(const Embark(unitId: 'medic-1', transportId: 'truck-1'))
         ..send(

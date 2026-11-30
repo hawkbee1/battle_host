@@ -124,7 +124,7 @@ void main() {
           'type on the field', () {
         final f = FogFixture()..weather(weather);
         // Soldiers by the wood, on and behind the ridge, by the building;
-        // a scout, a radio and an artillery piece besides.
+        // a scout, a radio and a mortar besides.
         const places = {
           'soldier-1': CellRef(14, 5),
           'soldier-3': CellRef(49, 14),
@@ -132,7 +132,7 @@ void main() {
           'soldier-4': CellRef(59, 5),
           'scout-1': CellRef(20, 4),
           'radio-1': CellRef(40, 10),
-          'artillery-1': CellRef(46, 12),
+          'mortar-1': CellRef(46, 12),
         };
         for (final MapEntry(key: id, value: cell) in places.entries) {
           if (f.battle.state.units.containsKey(id)) f.place(id, cell);
