@@ -422,6 +422,7 @@ final class UpdateStream {
       VictoryHoldReset() ||
       Eliminated() ||
       BattleStarted() ||
+      BattleStartTime() ||
       BattleEnded() => _Visibility.shown,
     };
   }

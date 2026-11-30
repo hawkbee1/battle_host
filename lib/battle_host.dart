@@ -13,6 +13,7 @@ export 'src/adapters/plan_files.dart';
 export 'src/adapters/sentry_error_reporter.dart';
 export 'src/adapters/system_clock.dart';
 export 'src/cli/command_runner.dart';
+export 'src/cli/log_command.dart';
 export 'src/cli/run_command.dart';
 export 'src/cli/serve_command.dart';
 export 'src/core/battle.dart';

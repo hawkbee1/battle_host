@@ -93,8 +93,9 @@ final class SimulationHost {
   Battle? operator [](String battleId) => _battles[battleId];
 
   /// Starts the battle of [setup] now, on its map: its log starts with the
-  /// battle's start and every section with its units, which the statistics
-  /// read (decision 143), then its first snapshot is taken.
+  /// battle's start, its wall time, and every section with its units, which
+  /// the statistics and the players' battle log read (decisions 83, 143),
+  /// then its first snapshot is taken.
   ///
   /// Throws an [ArgumentError] for a battle ID already in use, also by a
   /// battle stopped by an error (it is [recover]ed, not started again),
@@ -125,6 +126,7 @@ final class SimulationHost {
               mapId: battle.map.id,
               seed: battle.random.seed,
             ),
+            BattleStartTime(startedAt: now.toUtc()),
             for (final section in battle.state.sections.values)
               SectionJoined(
                 sectionId: section.id,

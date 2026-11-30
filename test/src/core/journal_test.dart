@@ -88,8 +88,9 @@ void main() {
       expect(last.events, equals(handled.events));
     });
 
-    test('decision 143 a battle starts with an entry naming every section and '
-        'its units, written before its first snapshot', () async {
+    test('decisions 83 and 143 a battle starts with an entry giving its wall '
+        'time and naming every section and its units, written before its '
+        'first snapshot', () async {
       final wal = MemoryWriteAheadLog();
       final snapshots = MemorySnapshotStore();
       final host = hostOn(wal: wal, snapshots: snapshots)..start(valleySetup());
@@ -102,7 +103,11 @@ void main() {
         const BattleStarted(battleId: 'b-1', mapId: 'valley', seed: 7),
       );
       expect(
-        start.events.skip(1).whereType<SectionJoined>().map((s) => s.sectionId),
+        start.events[1],
+        BattleStartTime(startedAt: DateTime.utc(2026, 11, 5, 10)),
+      );
+      expect(
+        start.events.skip(2).whereType<SectionJoined>().map((s) => s.sectionId),
         ['s-1', 's-2'],
       );
       expect((await snapshots.latest('b-1'))!.position, 1);

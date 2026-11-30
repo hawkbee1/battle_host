@@ -92,6 +92,19 @@ five 3 × 2 km maps (`arlay`, `charezier`, `la_trinite`, `vescles`, `vieux`), pu
 volume. Its comments say how to reach the containers from the LAN and how to start a spare
 container of `host-saint-lo`'s maps.
 
+## Battle log
+
+```sh
+APPWRITE_ENDPOINT=… APPWRITE_PROJECT_ID=… APPWRITE_API_KEY=… \
+  dart run battle_host log <battle>
+```
+
+prints a battle's log from `bt_battle_logs` as players will read it (`BattleLog` of
+battle_stats), one row per line, tab-separated: date and time, battle time, player,
+section, unit, unit type, action, result, origin and sequence number. It is for
+development: with the server's key it shows every event, unfiltered by what each section
+saw. Logs written before the start entry carried `BattleStartTime` have no date and time.
+
 ## Load test
 
 `bin/load_test.dart` plays a 1,000-unit battle on a real map over a simulated day through

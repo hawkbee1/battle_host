@@ -416,6 +416,7 @@ void main() {
           const VictoryHoldReset(team: 'team-1'),
           const Eliminated(team: 'team-2', loss: HqLoss.destroyed),
           const BattleStarted(battleId: 'f-1', mapId: 'plain', seed: 3),
+          BattleStartTime(startedAt: DateTime.utc(2026, 11, 30)),
           const BattleEnded(
             winner: 'team-1',
             kind: WinKind.relics,
