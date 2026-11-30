@@ -61,7 +61,7 @@ void main() {
     'medic-1',
     'engineer-1',
     'scout-1',
-    'artillery-1',
+    'mortar-1',
     'truck-1',
     'jeep-1',
     'soldier-4',

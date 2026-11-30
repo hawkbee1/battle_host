@@ -137,22 +137,19 @@ void main() {
       expectReplay(f, prepare: prepare);
     });
 
-    test('MAP-07 MAP-46 MAP-09 an artillery shot digs a crater that changes a '
+    test('MAP-07 MAP-46 MAP-09 a mortar shot digs a crater that changes a '
         'path, a sight line and cover', () {
       // This seed's shot lands on the valley.
-      f = OrdersFixture(seed: 20);
+      f = OrdersFixture(seed: 21);
       final events = eventsOf(
         FireAtPosition(
-          unitId: 'artillery-1',
+          unitId: 'mortar-1',
           target: centreOf(f.battle, const CellRef(6, 4)),
         ),
       );
 
       final dug = events.whereType<CraterDug>().single;
-      expect(
-        dug.radiusM,
-        planData.combat.weaponTypes['artillery']!.splashRadiusM,
-      );
+      expect(dug.radiusM, planData.combat.weaponTypes['mortar']!.splashRadiusM);
       expect(dug.depthM, planData.terrain.craters.depthPerShotM);
       final cell = world().cellAt(dug.at)!;
       final navigation = f.battle.world.navigation;
@@ -251,7 +248,7 @@ void main() {
     });
 
     test('MAP-08 a world loaded from the delta layer is the live one', () {
-      f = OrdersFixture(seed: 20);
+      f = OrdersFixture(seed: 21);
       eventsOf(
         const Build(
           unitId: 'engineer-1',
@@ -263,7 +260,7 @@ void main() {
       charge(const CellRef(1, 4));
       eventsOf(
         FireAtPosition(
-          unitId: 'artillery-1',
+          unitId: 'mortar-1',
           target: centreOf(f.battle, const CellRef(6, 4)),
         ),
       );

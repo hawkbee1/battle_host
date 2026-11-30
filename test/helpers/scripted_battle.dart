@@ -142,7 +142,7 @@ final List<void Function(ScriptedHost)> script = [
   // Q-CBT-41: the second shot waits for the weapon's rate of fire.
   (s) => s.send(const Fire(unitId: 'commander-1', targetId: 'soldier-2')),
   (s) => s.send(
-    FireAtPosition(unitId: 'artillery-1', target: s.at(const CellRef(6, 2))),
+    FireAtPosition(unitId: 'mortar-1', target: s.at(const CellRef(6, 2))),
   ),
   (s) => s.send(
     FireAimed(
@@ -153,7 +153,7 @@ final List<void Function(ScriptedHost)> script = [
   ),
   (s) => s.send(const Reload(unitId: 'jeep-1')),
   (s) => s.wait(const Duration(seconds: 12)),
-  (s) => s.send(const UnloadWeapon(unitId: 'artillery-1')),
+  (s) => s.send(const UnloadWeapon(unitId: 'mortar-1')),
   (s) => s.send(const TakeOff(unitId: 'helicopter-1')),
   (s) => s.send(const Embark(unitId: 'medic-1', transportId: 'truck-1')),
   (s) => s.send(

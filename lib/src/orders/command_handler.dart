@@ -1296,7 +1296,7 @@ final class CommandHandler {
         weapon.indirectFire &&
         fog.reportingScouts(_teamOf(unit)).any((id) => sees(_state.units[id]!));
     if (distance > weapon.rangeM) return refused(HostRule.outOfRange);
-    // Artillery fires at what its section sees or a scout reports
+    // The mortar fires at what its section sees or a scout reports
     // (COMBAT-12); the explosive charge goes off on a point its engineer
     // sees itself, within its range (decision 152).
     final targetable = weapon.indirectFire

@@ -55,7 +55,7 @@ void main() {
           'engineer',
           'scout',
           'medic',
-          'artillery',
+          'mortar',
           'radio',
           'jeep',
           'tank',
@@ -150,7 +150,7 @@ void main() {
       final point = SectionViews(f.battle).positionOf(const CellRef(40, 5));
       heard(
         worlds.bombard(
-          planData.combat.weaponTypes['artillery']!,
+          planData.combat.weaponTypes['mortar']!,
           Vec3(point.x, point.y, point.z),
         ),
       );

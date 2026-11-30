@@ -49,7 +49,7 @@ void main() {
             'soldier-1',
             'scout-1',
             'radio-1',
-            'artillery-1',
+            'mortar-1',
             'truck-1',
           }),
         );
@@ -205,23 +205,23 @@ void main() {
       test('COMBAT-12 artillery fires at a position a scout of an allied '
           'section reports through a radio of its team', () {
         f
-          ..place('artillery-1', const CellRef(0, 15))
+          ..place('mortar-1', const CellRef(0, 15))
           ..place('radio-1', const CellRef(40, 10))
           ..changeSection('radio-1', 's-3')
           ..changeSection('scout-1', 's-3');
         final target = centreOf(f.battle, const CellRef(30, 15));
 
         expect(
-          f.send(FireAtPosition(unitId: 'artillery-1', target: target)).refusal,
+          f.send(FireAtPosition(unitId: 'mortar-1', target: target)).refusal,
           isNull,
         );
 
         f
           ..place('radio-1', const CellRef(60, 10))
-          ..send(const Reload(unitId: 'artillery-1'))
+          ..send(const Reload(unitId: 'mortar-1'))
           ..wait(const Duration(minutes: 1))
           ..changeUnit(
-            'artillery-1',
+            'mortar-1',
             (unit) => unit.copyWith(
               pool: ApPool.full(
                 max: unit.pool.max,
@@ -232,7 +232,7 @@ void main() {
           );
         expect(
           f
-              .send(FireAtPosition(unitId: 'artillery-1', target: target))
+              .send(FireAtPosition(unitId: 'mortar-1', target: target))
               .refusal
               ?.code,
           equals('position_not_seen'),
@@ -407,11 +407,11 @@ void main() {
             f.weather(random.nextDouble() < 0.5 ? 'fog' : 'clear');
           } else if (roll < 0.2) {
             f
-              ..place('artillery-1', const CellRef(30, 15))
+              ..place('mortar-1', const CellRef(30, 15))
               ..place('scout-1', const CellRef(34, 15))
               ..send(
                 FireAtPosition(
-                  unitId: 'artillery-1',
+                  unitId: 'mortar-1',
                   target: centreOf(f.battle, const CellRef(38, 15)),
                 ),
               );

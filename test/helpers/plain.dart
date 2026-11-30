@@ -75,7 +75,7 @@ relics: [[40, 0], [42, 0], [44, 0], [46, 0], [48, 0]]
 }();
 
 /// Two teams on [plain]. Team 1 has two sections: `s-1` (a commander, a
-/// soldier, a scout, a radio, an artillery piece and a truck) and its ally
+/// soldier, a scout, a radio, a mortar and a truck) and its ally
 /// `s-3` (a soldier); team 2 has `s-2` (a commander and two soldiers).
 BattleSetup plainSetup() => BattleSetup(
   battleId: 'f-1',
@@ -94,7 +94,7 @@ BattleSetup plainSetup() => BattleSetup(
             UnitSetup(id: 'soldier-1', type: 'soldier'),
             UnitSetup(id: 'scout-1', type: 'scout'),
             UnitSetup(id: 'radio-1', type: 'radio'),
-            UnitSetup(id: 'artillery-1', type: 'artillery'),
+            UnitSetup(id: 'mortar-1', type: 'mortar'),
             UnitSetup(id: 'truck-1', type: 'truck'),
           ],
         ),
