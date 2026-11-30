@@ -20,7 +20,7 @@ out=build/docker
 # battle_client (its dev dependency). Pub resolves a workspace as a whole, so
 # the staged workspace lists exactly these; add a package here when
 # battle_host starts to depend on it.
-members=(battle_host battle_backend battle_client battle_map battle_pathfinding battle_protocol battle_rules hawkbee_schema)
+members=(battle_host battle_backend battle_client battle_map battle_pathfinding battle_protocol battle_rules battle_stats hawkbee_schema)
 
 rm -rf "$out"
 mkdir -p "$out/src" "$out/plan/data" "$out/plan/milestones" "$out/maps"
