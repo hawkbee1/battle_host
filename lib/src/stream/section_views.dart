@@ -65,6 +65,16 @@ final class SectionViews {
               observingUntil: unit.observation?.isActiveAt(battle.time) ?? false
                   ? unit.observation!.endsAt
                   : null,
+              waiting: [
+                for (final (until, RunOrder(:command)) in battle.waitingOf(
+                  unit.id,
+                ))
+                  WaitingOrder(
+                    seq: command.seq!,
+                    order: command.order as UnitOrder,
+                    until: until,
+                  ),
+              ],
             ),
     );
   }
@@ -100,12 +110,26 @@ final class SectionViews {
     );
   }
 
-  /// [relic] as every section knows it (MAP-49).
-  RelicView relic(RelicState relic) => RelicView(
-    relicId: relic.id,
-    position: positionOf(relic.cell),
-    owner: relic.owner,
-  );
+  /// [relic] as [sectionId] knows it: what every section knows (MAP-49),
+  /// and the capture under way by its own team (Q-REL-17, assumed).
+  RelicView relic(RelicState relic, String sectionId) {
+    final pot = relic.capturePot;
+    return RelicView(
+      relicId: relic.id,
+      position: positionOf(relic.cell),
+      owner: relic.owner,
+      capture:
+          pot == null ||
+              !pot.isUnderWay ||
+              pot.team != _state.sections[sectionId]!.team
+          ? null
+          : CaptureView(
+              ap: pot.ap,
+              potAp: battle.settings.capture.potAp,
+              capturedAt: CaptureRules(battle.settings.capture).capturedAt(pot),
+            ),
+    );
+  }
 
   /// Who manages the HQ of [team] (HQ-05), for a section of that team.
   ManagerNotice manager(String team) =>
@@ -218,7 +242,7 @@ final class SectionViews {
         if (_state.units[id] case final known?) unit(known, sectionId),
     ],
     hqs: [for (final team in sight.hqs) hq(team, sectionId)],
-    relics: [for (final state in _state.relics.values) relic(state)],
+    relics: [for (final state in _state.relics.values) relic(state, sectionId)],
     hold: hold,
     world: world,
   );

@@ -320,7 +320,7 @@ final class Battle {
           .._fired = memento.timersFired
           .._world = BattleWorld.load(map, memento.state.delta);
     for (final (at, timer) in memento.timers) {
-      battle._timers.schedule(at, timer);
+      battle._schedule(at, timer);
     }
     return battle;
   }
@@ -446,6 +446,7 @@ final class Battle {
   /// The next sequence number of an accepted command (stack decision 8).
   int takeSeq() => _nextSeq++;
   final _timers = TimerQueue<BattleTimer>();
+  final _waiting = <String, List<(Duration, RunOrder)>>{};
   var _fired = 0;
 
   /// The state at [time].
@@ -510,8 +511,34 @@ final class Battle {
   /// Throws an [ArgumentError] for a time before [time].
   void schedule(Duration at, BattleTimer timer) {
     if (at < _time) throw ArgumentError.value(at, 'at', 'is in the past');
-    _timers.schedule(at, timer);
+    _schedule(at, timer);
   }
+
+  void _schedule(Duration at, BattleTimer timer) {
+    _timers.schedule(at, timer);
+    if (timer case RunOrder(
+      command: Command(order: UnitOrder(:final unitId)),
+    )) {
+      final waiting = _waiting[unitId] ??= [];
+      final index = waiting.indexWhere((other) => other.$1 > at);
+      waiting.insert(index < 0 ? waiting.length : index, (at, timer));
+    }
+  }
+
+  void _unschedule(BattleTimer timer) {
+    if (timer case RunOrder(
+      command: Command(order: UnitOrder(:final unitId)),
+    )) {
+      final waiting = _waiting[unitId]!
+        ..removeWhere((other) => identical(other.$2, timer));
+      if (waiting.isEmpty) _waiting.remove(unitId);
+    }
+  }
+
+  /// The orders of [unitId] that wait for AP or its weapon (COMBAT-06),
+  /// with the battle time each runs, in the order they run.
+  List<(Duration, RunOrder)> waitingOf(String unitId) =>
+      List.unmodifiable(_waiting[unitId] ?? const <(Duration, RunOrder)>[]);
 
   /// What a snapshot keeps of this battle now (Memento, stack decision 2):
   /// [Battle.restore] gives it back.
@@ -540,6 +567,7 @@ final class Battle {
     for (var due = _timers.popDue(to); due != null; due = _timers.popDue(to)) {
       final (at, timer) = due;
       _time = at;
+      _unschedule(timer);
       _fire(timer);
       _fired++;
     }

@@ -193,7 +193,7 @@ final class UpdateStream {
     ];
     final relics = <RelicView>[
       for (final relic in state.relics.values)
-        if (views.relic(relic) case final view
+        if (views.relic(relic, sectionId) case final view
             when view != sent.relics[relic.id])
           view,
     ];

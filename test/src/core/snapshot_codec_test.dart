@@ -248,6 +248,10 @@ void main() {
       );
       expect(restored.time, battle.time);
       expect(restored.timers, hasLength(9));
+      expect([
+        for (final (at, run) in restored.waitingOf('medic-1'))
+          (at, run.command),
+      ], equals([(_s(30), battle.waitingOf('medic-1').single.$2.command)]));
       expect(restored.random.state, battle.random.state);
       expect(restored.takeSeq(), battle.takeSeq());
       expect(

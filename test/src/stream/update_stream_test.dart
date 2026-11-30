@@ -213,6 +213,88 @@ void main() {
       });
     });
 
+    group('what a player could not see before (next-devs item 4)', () {
+      late FogFixture f;
+
+      setUp(() => f = FogFixture());
+
+      test("COMBAT-06 an order that waits for AP is in its unit's view "
+          'with when it runs, until it runs', () {
+        final holder = ViewHolder();
+        f
+          ..place('scout-1', const CellRef(10, 10))
+          ..host.subscribe('f-1', 's-1', holder);
+        f.battle.change(
+          (state) => state.withUnit(
+            state.units['scout-1']!.copyWith(
+              pool: ApPool(
+                max: 30,
+                recoveryDelayS: 1,
+                value: 0,
+                updatedAt: f.battle.time,
+              ),
+            ),
+          ),
+        );
+
+        final handled = f.send(const Observe(unitId: 'scout-1'));
+        expect(handled.events.single, isA<OrderDelayed>());
+        f.wait(Duration.zero);
+        final waiting = holder.units['scout-1']!.private!.waiting.single;
+
+        expect(waiting.order, const Observe(unitId: 'scout-1'));
+        expect(waiting.seq, f.battle.takeSeq() - 1);
+        expect(waiting.until, greaterThan(f.battle.time));
+        expect(f.battle.waitingOf('scout-1'), hasLength(1));
+
+        f.wait(waiting.until - f.battle.time);
+
+        expect(holder.units['scout-1']!.private!.waiting, isEmpty);
+        expect(f.battle.waitingOf('scout-1'), isEmpty);
+        expect(f.battle.state.units['scout-1']!.observation, isNotNull);
+      });
+
+      test('RELIC-05 Q-REL-17 the capture pot shows to the capturing team '
+          'only, with when the capture ends once it is full', () {
+        final capturing = ViewHolder();
+        final other = ViewHolder();
+        f.host
+          ..subscribe('f-1', 's-2', capturing)
+          ..subscribe('f-1', 's-1', other);
+        const units = ['commander-2', 'soldier-2', 'soldier-4'];
+        for (final id in units) {
+          f.place(id, const CellRef(40, 1));
+        }
+        final settings = f.battle.settings.capture;
+
+        f
+          ..send(
+            const Capture(unitId: 'soldier-2', relicId: 'relic-1'),
+            section: 's-2',
+          )
+          ..wait(Duration.zero);
+
+        expect(
+          capturing.relics['relic-1']!.capture,
+          CaptureView(ap: settings.contributionAp, potAp: settings.potAp),
+        );
+        expect(other.relics['relic-1']!.capture, isNull);
+
+        for (var i = 1; i < settings.potAp / settings.contributionAp; i++) {
+          f.send(
+            Capture(unitId: units[i % 3], relicId: 'relic-1'),
+            section: 's-2',
+          );
+        }
+        f.wait(Duration.zero);
+        final full = capturing.relics['relic-1']!.capture!;
+
+        expect(full.ap, settings.potAp);
+        expect(full.capturedAt, greaterThan(f.battle.time));
+        expect(other.relics['relic-1']!.capture, isNull);
+      });
+    });
+
     group('relic alerts', () {
       late FogFixture f;
 
