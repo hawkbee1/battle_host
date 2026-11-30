@@ -218,47 +218,41 @@ void main() {
 
       setUp(() => f = FogFixture());
 
-      test("COMBAT-06 an order that waits for AP is in its unit's view "
-          'with when it runs, until it runs', () {
-        final holder = ViewHolder();
-        f
-          ..place('scout-1', const CellRef(10, 10))
-          ..host.subscribe('f-1', 's-1', holder);
-        f.battle.change(
-          (state) => state.withUnit(
-            state.units['scout-1']!.copyWith(
-              pool: ApPool(
-                max: 30,
-                recoveryDelayS: 1,
-                value: 0,
-                updatedAt: f.battle.time,
-              ),
-            ),
-          ),
-        );
+      test(
+        'Q-CBT-41 a shot waiting for its weapon stays in waiting and runs',
+        () {
+          final holder = ViewHolder();
+          f
+            ..place('soldier-1', const CellRef(10, 10))
+            ..place('soldier-2', const CellRef(12, 10))
+            ..host.subscribe('f-1', 's-1', holder);
+          const fire = Fire(unitId: 'soldier-1', targetId: 'soldier-2');
 
-        final delayed =
-            f.send(const Observe(unitId: 'scout-1')).events.single
-                as OrderDelayed;
-        f.wait(Duration.zero);
-        final waiting = holder.units['scout-1']!.private!.waiting.single;
+          expect(f.send(fire).refusal, isNull);
+          final delayed = f.send(fire).events.single as OrderDelayed;
+          f.wait(Duration.zero);
+          final waiting = holder.units['soldier-1']!.private!.waiting.single;
 
-        expect(
-          waiting,
-          WaitingOrder(
-            seq: delayed.seq,
-            order: const Observe(unitId: 'scout-1'),
-            until: delayed.until,
-          ),
-        );
-        expect(delayed.until, greaterThan(f.battle.time));
+          expect(
+            waiting,
+            WaitingOrder(seq: delayed.seq, order: fire, until: delayed.until),
+          );
+          expect(
+            delayed.until,
+            f.battle.state.units['soldier-1']!.weapon.nextShotAt,
+          );
+          expect(delayed.until, greaterThan(f.battle.time));
 
-        f.wait(waiting.until - f.battle.time);
+          f.wait(waiting.until - f.battle.time);
 
-        expect(holder.units['scout-1']!.private!.waiting, isEmpty);
-        expect(f.battle.waitingOf('scout-1'), isEmpty);
-        expect(f.battle.state.units['scout-1']!.observation, isNotNull);
-      });
+          expect(holder.units['soldier-1']!.private!.waiting, isEmpty);
+          expect(f.battle.waitingOf('soldier-1'), isEmpty);
+          expect(
+            f.wal.read('f-1').entries.last.events.whereType<Attacked>(),
+            hasLength(1),
+          );
+        },
+      );
 
       test('RELIC-05 Q-REL-17 the capture pot shows to the capturing team '
           'only, with when the capture ends once it is full', () {

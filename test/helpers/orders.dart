@@ -172,6 +172,20 @@ final class OrdersFixture {
   void changeUnit(String id, UnitState Function(UnitState unit) change) =>
       battle.change((state) => state.withUnit(change(state.units[id]!)));
 
+  /// Gives [id] a pool of [ap] AP, full now, like the test unit's 10,000
+  /// (UNIT-44): its moves and orders never run short of AP.
+  void charge(String id, {double ap = 10000}) => changeUnit(
+    id,
+    (unit) => unit.copyWith(
+      pool: ApPool(
+        max: ap,
+        recoveryDelayS: unit.pool.recoveryDelayS,
+        value: ap,
+        updatedAt: battle.time,
+      ),
+    ),
+  );
+
   /// Empties the AP pool of [id] now.
   void drain(String id) => changeUnit(
     id,

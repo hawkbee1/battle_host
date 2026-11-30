@@ -3,8 +3,9 @@ import 'package:battle_host/src/orders/refusal.dart';
 import 'package:battle_protocol/battle_protocol.dart';
 
 /// {@template order_plan}
-/// What the rules make of an order now: refused, waiting until a time
-/// (for AP or a busy weapon, COMBAT-06), or ready to apply.
+/// What the rules make of an order now: refused, waiting until a time (for
+/// a busy weapon or its rate of fire, never for AP: Q-CBT-41), or ready to
+/// apply.
 /// {@endtemplate}
 sealed class OrderPlan {
   /// {@macro order_plan}
@@ -206,9 +207,8 @@ final class RulesCheck implements OrderCheck {
 }
 
 /// {@template ap_check}
-/// The last link: an order that costs more AP than the unit's maximum is
-/// refused, since no wait would pay for it (COMBAT-06). An order that only
-/// waits for AP goes through and waits.
+/// The last link: an order that costs more AP than the unit or the HQ has
+/// now is refused (COMBAT-06, HQ-14, decision 245); no order waits for AP.
 /// {@endtemplate}
 final class ApCheck implements OrderCheck {
   /// {@macro ap_check}
@@ -226,7 +226,9 @@ final class ApCheck implements OrderCheck {
 OrderPlan refused(Enum reason) => PlanRefused(RuleRefused(reason));
 
 /// A plan that applies [apply] at [at]: now when [at] is not after [now],
-/// otherwise once the wait ends (COMBAT-06).
+/// otherwise once the wait for the weapon ends (Q-CBT-41). The rules core
+/// has already refused an order beyond the unit's AP, so this never waits
+/// for AP.
 OrderPlan planAt(
   Duration at,
   Duration now,

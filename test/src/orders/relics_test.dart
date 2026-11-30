@@ -142,6 +142,8 @@ void main() {
         'pot', () {
       fillCapture('relic-1', ['commander-1', 'soldier-1'], 's-1');
 
+      // The enemy walks a long way: it holds the AP (COMBAT-06).
+      f.charge('soldier-2');
       final events = eventsOf(
         Move(unitId: 'soldier-2', to: centreOf(f.battle, const CellRef(1, 4))),
         section: 's-2',
@@ -161,6 +163,8 @@ void main() {
         'engineer-1',
         'scout-1',
       ], 's-1');
+      // The enemy walks a long way: it holds the AP (COMBAT-06).
+      f.charge('soldier-2');
       eventsOf(
         Move(unitId: 'soldier-2', to: centreOf(f.battle, const CellRef(1, 4))),
         section: 's-2',
@@ -585,6 +589,38 @@ void main() {
         expect(relic2.cell, equals(const CellRef(4, 0)));
         expect(relic2.pushPath, equals(path.sublist(1)));
         expect(relic2.pushPot!.ap, closeTo(450 - push.spent[1], 1e-9));
+      });
+
+      test('RELIC-25 a push stopped by a pusher walking away crushes the '
+          'units it met on the way', () {
+        recruit('soldier-9');
+        place('soldier-2', const CellRef(4, 0));
+        pushWith([...team1Pushers, 'soldier-9']);
+        final push = relic('relic-2').push!;
+        expect(
+          (push.cell, push.crushed.length),
+          equals((const CellRef(4, 2), 1)),
+          reason: '${push.crushed}',
+        );
+
+        // Past (4, 0) at 2 h, short of (4, 1) at 4 h.
+        f.wait(const Duration(hours: 3));
+        final stopped = walk('jeep-1', const CellRef(0, 7));
+
+        expect(stopped.refusal, isNull);
+        expect(
+          stopped.events.whereType<Crushed>().map((crushed) => crushed.unitId),
+          equals(['soldier-2']),
+        );
+        expect(
+          stopped.events,
+          contains(
+            MoveStopped(
+              moverId: 'relic-2',
+              at: centreOf(f.battle, const CellRef(4, 0)),
+            ),
+          ),
+        );
       });
 
       test('RELIC-25 decision 185 a relic that crushed its extra units stops '

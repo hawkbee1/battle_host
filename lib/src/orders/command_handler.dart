@@ -41,8 +41,9 @@ typedef _Route = ({
 /// The command handler of one battle: every order of every sender goes
 /// through it (AI-03, AI-09). It runs the chain of checks (sender, right to
 /// act, rules, AP), then carries out the order with the rules core and
-/// gives its events. An order that waits for AP is checked again at the
-/// end of its wait, on the state of that time (deferred from M4.11). No
+/// gives its events. An order that waits for its weapon is checked again
+/// at the end of its wait, on the state of that time (deferred from M4.11;
+/// Q-CBT-41: never for AP). No
 /// order, no action (AI-01): nothing here acts on its own.
 /// {@endtemplate}
 final class CommandHandler {
@@ -244,7 +245,7 @@ final class CommandHandler {
 
   // Helpers.
 
-  static OrderPlan _refusedFor(Enum reason) => reason.name == 'costAboveApMax'
+  static OrderPlan _refusedFor(Enum reason) => reason.name == 'notEnoughAp'
       ? const PlanRefused(ApRefused())
       : refused(reason);
 
@@ -292,14 +293,21 @@ final class CommandHandler {
     );
     if (route case PlanRefused()) return route as OrderPlan;
     final (cells: _, :samples, falls: _) = route as _Route;
-    // The path search prices with the same movement cost: a path it gives
-    // is passable.
-    final movement = _cost.move(
+    // COMBAT-06, MAP-20, decision 245: the whole path is paid now, and a
+    // path beyond the unit's AP is refused. The path search prices with
+    // the same movement cost, so a path it gives is passable.
+    final Movement movement;
+    switch (_cost.move(
       mover: mover,
       pool: unit.pool,
       start: _now,
       path: samples,
-    )!;
+    )) {
+      case MovementRefused(:final reason):
+        return _refusedFor(reason);
+      case final Movement moved:
+        movement = moved;
+    }
     return PlanReady(() {
       final events = <BattleEvent>[];
       final work = unit.work;
@@ -405,14 +413,21 @@ final class CommandHandler {
         break;
       }
     }
-    final moved = moveHq(
+    // HQ-14, decision 245: a move beyond the HQ's AP is refused.
+    final HqMove moved;
+    switch (moveHq(
       hq: hq,
       cost: _cost,
       pool: team.hq.pool,
       start: _now,
       path: samples,
       unitInPathAtM: blockedAtM,
-    )!;
+    )) {
+      case HqMoveRefused(:final reason):
+        return _refusedFor(reason);
+      case final HqMove move:
+        moved = move;
+    }
     return PlanReady(() {
       final id = hqId(team.id);
       battle.change(
@@ -883,11 +898,11 @@ final class CommandHandler {
     if (role == null || !unit.type.actions.contains(UnitAction.observe)) {
       return refused(ActionRefusal.notInActions);
     }
-    final paid = unit.pool.payWhenReady(role.ap, _now);
+    final paid = unit.pool.pay(role.ap, _now);
     if (paid == null) return const PlanRefused(ApRefused());
-    return planAt(paid.at, _now, () {
-      final observation = Observation(role: role, startedAt: paid.at);
-      _put(unit.copyWith(pool: paid.pool, observation: observation));
+    return PlanReady(() {
+      final observation = Observation(role: role, startedAt: _now);
+      _put(unit.copyWith(pool: paid, observation: observation));
       return [ObservationStarted(unitId: unit.id, endsAt: observation.endsAt)];
     });
   }

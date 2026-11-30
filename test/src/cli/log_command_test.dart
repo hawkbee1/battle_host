@@ -226,12 +226,12 @@ void main() {
         'stopped at (5, 6)',
       );
       expect(
-        result(const OrderRefused(seq: 1, reason: 'no_ap')),
-        'refused: no_ap',
+        result(const OrderRefused(seq: 1, reason: 'not_enough_ap')),
+        'refused: not_enough_ap',
       );
       expect(
         result(const OrderDelayed(seq: 1, until: Duration(seconds: 90))),
-        'waits for AP until 0:01:30',
+        'waits for its weapon until 0:01:30',
       );
       expect(
         result(const RelicCaptured(relicId: 'relic-1', team: 'red')),

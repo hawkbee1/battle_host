@@ -85,6 +85,20 @@ void main() {
     });
 
     test('MAP-06 a wall built changes a path and a sight line', () {
+      // The way round the wall is long: the scout holds the AP (COMBAT-06).
+      void prepare(Battle battle) => battle.change(
+        (state) => state.withUnit(
+          state.units['scout-1']!.copyWith(
+            pool: ApPool(
+              max: 10000,
+              recoveryDelayS: state.units['scout-1']!.pool.recoveryDelayS,
+              value: 10000,
+              updatedAt: Duration.zero,
+            ),
+          ),
+        ),
+      );
+      prepare(f.battle);
       final before = costOf(const CellRef(3, 3), const CellRef(3, 5));
       eventsOf(
         const Build(
@@ -120,7 +134,7 @@ void main() {
         isNull,
       );
       expect(f.unit('scout-1').cell, const CellRef(3, 5));
-      expectReplay(f);
+      expectReplay(f, prepare: prepare);
     });
 
     test('MAP-07 MAP-46 MAP-09 an artillery shot digs a crater that changes a '

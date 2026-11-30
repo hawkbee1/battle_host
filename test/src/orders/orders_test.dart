@@ -39,48 +39,60 @@ void main() {
       ...entry.events,
   ];
 
-  group('waiting orders (COMBAT-06, deferred from M4.11)', () {
-    test('a waiting heal is carried out when its wait ends', () {
-      hurt('soldier-1', 50);
-      f.drain('medic-1');
+  group('waiting orders (Q-CBT-41, deferred from M4.11)', () {
+    test('Q-CBT-41 a shot waiting for its weapon is carried out when its '
+        'wait ends', () {
+      const fire = Fire(unitId: 'soldier-1', targetId: 'soldier-2');
+      eventsOf(fire);
+      final nextShotAt = f.unit('soldier-1').weapon.nextShotAt;
+      final ap = f.unit('soldier-1').pool.apAt(f.battle.time);
 
-      final events = eventsOf(
-        const Heal(unitId: 'medic-1', targetId: 'soldier-1'),
-      );
+      final events = eventsOf(fire);
       final seq = f.entries.last.command!.seq!;
-      expect(
-        events,
-        equals([OrderDelayed(seq: seq, until: const Duration(hours: 10))]),
-      );
-      expect(f.unit('soldier-1').health.current, equals(50));
+      expect(events, equals([OrderDelayed(seq: seq, until: nextShotAt)]));
+      // Nothing is paid before it runs.
+      expect(f.unit('soldier-1').pool.apAt(f.battle.time), ap);
 
-      f.wait(const Duration(hours: 10));
-      expect(
-        hostEvents(),
-        equals([
-          const UnitHealed(unitId: 'medic-1', targetId: 'soldier-1', hp: 70),
-        ]),
-      );
-      expect(f.entries.last.at, equals(const Duration(hours: 10)));
+      f.wait(nextShotAt - f.battle.time);
+      expect(hostEvents().whereType<Attacked>(), hasLength(1));
+      expect(f.entries.last.at, equals(nextShotAt));
     });
 
-    test('a waiting heal whose target died before the wait ends is refused '
-        'when it ends', () {
-      hurt('soldier-1', 50);
+    test('a shot waiting for its weapon whose target died before the wait '
+        'ends is refused when it ends', () {
+      const fire = Fire(unitId: 'soldier-1', targetId: 'soldier-2');
       f
-        ..drain('medic-1')
-        ..send(const Heal(unitId: 'medic-1', targetId: 'soldier-1'));
+        ..send(fire)
+        ..send(fire);
       final seq = f.entries.last.command!.seq!;
+      final nextShotAt = f.unit('soldier-1').weapon.nextShotAt;
 
-      f.wait(const Duration(hours: 5));
-      f.battle.change((state) => state.withoutUnit('soldier-1'));
-      f.wait(const Duration(hours: 5));
+      f.battle.change((state) => state.withoutUnit('soldier-2'));
+      f.wait(nextShotAt - f.battle.time);
 
       expect(
         hostEvents(),
         equals([OrderRefused(seq: seq, reason: 'unknown_target')]),
       );
-      expect(f.unit('medic-1').pool.apAt(f.battle.time), equals(10));
+    });
+
+    test("COMBAT-06 a heal beyond the medic's AP is refused, and accepted "
+        'once they have recovered', () {
+      hurt('soldier-1', 50);
+      f.drain('medic-1');
+      const heal = Heal(unitId: 'medic-1', targetId: 'soldier-1');
+
+      expect(refusalOf(heal), equals('not_enough_ap'));
+      expect(f.unit('soldier-1').health.current, equals(50));
+
+      // heal_ap 10 at 1 AP per hour.
+      f.wait(const Duration(hours: 10));
+      expect(
+        eventsOf(heal),
+        equals([
+          const UnitHealed(unitId: 'medic-1', targetId: 'soldier-1', hp: 70),
+        ]),
+      );
     });
   });
 
@@ -231,6 +243,29 @@ void main() {
         refusalOf(MoveHq(to: Position.metres(-5, 5, 10))),
         equals('off_map'),
       );
+    });
+
+    test('HQ-14 refuses an HQ move beyond its AP', () {
+      final team = f.battle.state.teams['team-1']!;
+      final hq = team.hq;
+      f.battle.change(
+        (state) => state.withTeam(
+          team.withHq(
+            HqState(
+              cell: hq.cell,
+              health: hq.health,
+              pool: hq.pool.withValue(0, f.battle.time),
+            ),
+          ),
+        ),
+      );
+      final to = centreOf(f.battle, const CellRef(1, 0));
+
+      expect(refusalOf(MoveHq(to: to)), equals('not_enough_ap'));
+      expect(f.battle.state.teams['team-1']!.hq.cell, hq.cell);
+      // 10 m at hq.ap_per_m: back within a day at 1 AP per hour.
+      f.wait(const Duration(days: 1));
+      expect(eventsOf(MoveHq(to: to)).single, isA<MoveStarted>());
     });
 
     test('HQ-12 a unit in the path of the HQ ends its move order', () {
@@ -1354,12 +1389,15 @@ void main() {
       },
     );
 
-    test('UNIT-34 a scout without AP observes once they come back', () {
+    test('UNIT-34 COMBAT-06 a scout without AP is refused, and observes once '
+        'they come back', () {
       f.drain('scout-1');
 
+      expect(refusalOf(const Observe(unitId: 'scout-1')), 'not_enough_ap');
+      f.wait(const Duration(days: 2));
       expect(
         eventsOf(const Observe(unitId: 'scout-1')).single,
-        isA<OrderDelayed>(),
+        isA<ObservationStarted>(),
       );
     });
   });

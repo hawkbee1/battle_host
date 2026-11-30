@@ -170,6 +170,40 @@ void main() {
       }
     });
 
+    test('decision 228 a server-managed unit without the AP fires nothing', () {
+      for (final id in serverUnits) {
+        // No AP, and none back within the run.
+        f.changeUnit(
+          id,
+          (unit) => unit.copyWith(
+            pool: ApPool(
+              max: unit.pool.max,
+              recoveryDelayS: 1 << 30,
+              value: 0,
+              updatedAt: f.battle.time,
+            ),
+          ),
+        );
+      }
+
+      f.wait(const Duration(hours: 3));
+      final orders = [
+        for (final entry in f.entries)
+          if (entry.command case Command(origin: Origin.server, order: Fire()))
+            entry,
+      ];
+
+      expect(orders, isNotEmpty);
+      for (final entry in orders) {
+        expect(entry.events.single, isA<OrderRefused>());
+        expect((entry.events.single as OrderRefused).reason, 'not_enough_ap');
+      }
+      expect(
+        f.entries.expand((entry) => entry.events).whereType<Attacked>(),
+        isEmpty,
+      );
+    });
+
     test('a unit that left its section or died has no check after the one '
         'due', () {
       f

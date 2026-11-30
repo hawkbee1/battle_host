@@ -9,9 +9,13 @@ import '../../helpers/fixtures.dart';
 import '../../helpers/orders.dart';
 
 /// A fresh battle of the valley, and `battle_client`'s previewer on the same
-/// navigation model, the same data and the same clock as its host.
+/// navigation model, the same data and the same clock as its host. The unit
+/// `charged` holds 10,000 AP, as the test unit (UNIT-44), so that long paths
+/// are compared, not the AP.
 final class _Rig {
-  new({void Function(OrdersFixture f)? setUp}) : f = OrdersFixture() {
+  new({void Function(OrdersFixture f)? setUp, String? charged})
+    : f = OrdersFixture() {
+    if (charged != null) f.charge(charged);
     setUp?.call(f);
     previewer = MovePreviewer(
       planner: NavigationPathPlanner(
@@ -52,8 +56,9 @@ void main() {
     CellRef cell, {
     void Function(OrdersFixture f)? setUp,
     bool refused = false,
+    bool charged = true,
   }) {
-    final rig = _Rig(setUp: setUp);
+    final rig = _Rig(setUp: setUp, charged: charged ? unitId : null);
     final to = rig.at(cell);
     final plan = rig.plan(unitId, to);
 
@@ -75,8 +80,10 @@ void main() {
       lessThanOrEqualTo(rig.f.unit(unitId).pool.max),
     );
     // ... and checks the client's, cell by cell, to the same arrival.
-    final checked = _Rig(setUp: setUp).f
-        .send(Move(unitId: unitId, to: to, path: preview.cells));
+    final checked = _Rig(
+      setUp: setUp,
+      charged: charged ? unitId : null,
+    ).f.send(Move(unitId: unitId, to: to, path: preview.cells));
     expect(checked.refusal, isNull, reason: 'the client path is checked');
     expect(
       checked.events.whereType<MoveStarted>().single.arrivesAt,
@@ -112,22 +119,46 @@ void main() {
       agrees('jeep-1', const CellRef(11, 7), refused: true);
     });
 
-    test('COMBAT-06 MAP-20 a unit short of AP arrives when its AP come back, '
-        'at the host time', () {
-      agrees(
+    test('COMBAT-06 MAP-20 grass: a soldier with 30 AP goes 30 m and is '
+        'refused 34 m, by the pre-check as by the host', () {
+      // Three cells east on grass: 30 m; one more south: 34.1 m.
+      agrees('soldier-1', const CellRef(4, 2), charged: false);
+      agrees('soldier-1', const CellRef(4, 3), charged: false, refused: true);
+    });
+
+    test('COMBAT-06 MAP-16 a slope: the pre-check and the host refuse the '
+        'same move, priced with its slope', () {
+      final rig = _Rig(charged: 'soldier-1');
+      final cost = (rig.plan(
         'soldier-1',
-        const CellRef(6, 1),
-        setUp: (f) => f.changeUnit(
-          'soldier-1',
-          (unit) => unit.copyWith(
-            pool: ApPool(
-              max: 30,
-              recoveryDelayS: 60,
-              value: 4,
-              updatedAt: f.battle.time,
-            ),
+        rig.at(const CellRef(1, 4)),
+      ) as MovePreview).costAp;
+      void holding(OrdersFixture f, double ap) => f.changeUnit(
+        'soldier-1',
+        (unit) => unit.copyWith(
+          pool: ApPool(
+            max: 30,
+            recoveryDelayS: unit.pool.recoveryDelayS,
+            value: ap,
+            updatedAt: f.battle.time,
           ),
         ),
+      );
+
+      // The path climbs onto the forest floor at 5.7°.
+      expect(cost, greaterThan(20));
+      agrees(
+        'soldier-1',
+        const CellRef(1, 4),
+        charged: false,
+        setUp: (f) => holding(f, cost - 0.01),
+        refused: true,
+      );
+      agrees(
+        'soldier-1',
+        const CellRef(1, 4),
+        charged: false,
+        setUp: (f) => holding(f, cost + 0.01),
       );
     });
 
@@ -149,6 +180,7 @@ void main() {
     test('a flying unit: the helicopter in the air plans a straight path at '
         'the altitude limit, as the host', () {
       final rig = _Rig(
+        charged: 'helicopter-1',
         setUp: (f) =>
             f.changeUnit('helicopter-1', (unit) => unit.copyWith(flying: true)),
       );

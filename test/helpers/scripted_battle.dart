@@ -139,6 +139,8 @@ final class ScriptedHost {
 final List<void Function(ScriptedHost)> script = [
   (s) => s.send(Move(unitId: 'soldier-1', to: s.at(const CellRef(1, 1)))),
   (s) => s.send(const Fire(unitId: 'commander-1', targetId: 'soldier-2')),
+  // Q-CBT-41: the second shot waits for the weapon's rate of fire.
+  (s) => s.send(const Fire(unitId: 'commander-1', targetId: 'soldier-2')),
   (s) => s.send(
     FireAtPosition(unitId: 'artillery-1', target: s.at(const CellRef(6, 2))),
   ),
@@ -192,7 +194,8 @@ final List<void Function(ScriptedHost)> script = [
   ),
   (s) => s.sendTwo(Move(unitId: 'commander-2', to: s.at(const CellRef(11, 1)))),
   (s) => s.sendTwo(
-    Move(unitId: 'soldier-3', to: s.at(const CellRef(11, 0))),
+    // 30 m: what a soldier's AP pay for (COMBAT-06).
+    Move(unitId: 'soldier-3', to: s.at(const CellRef(10, 0))),
     origin: Origin.ai,
   ),
   (s) => s.wait(const Duration(minutes: 5)),

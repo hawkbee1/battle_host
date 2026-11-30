@@ -155,8 +155,9 @@ final class RuleRefused extends OrderRefusal {
 }
 
 /// {@template ap_refused}
-/// The order costs more AP than the unit's maximum, so no wait would pay
-/// for it (COMBAT-06).
+/// The order costs more AP than the unit or the HQ has now: it spends only
+/// the AP it has, and no order waits for AP (COMBAT-06, HQ-14,
+/// decision 245).
 /// {@endtemplate}
 final class ApRefused extends OrderRefusal {
   /// {@macro ap_refused}
@@ -166,7 +167,7 @@ final class ApRefused extends OrderRefusal {
   CheckLink get link => CheckLink.ap;
 
   @override
-  String get code => 'cost_above_ap_max';
+  String get code => 'not_enough_ap';
 }
 
 /// The host's own reasons to refuse an order, beside those of the rules
