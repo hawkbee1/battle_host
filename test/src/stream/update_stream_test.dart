@@ -237,15 +237,21 @@ void main() {
           ),
         );
 
-        final handled = f.send(const Observe(unitId: 'scout-1'));
-        expect(handled.events.single, isA<OrderDelayed>());
+        final delayed =
+            f.send(const Observe(unitId: 'scout-1')).events.single
+                as OrderDelayed;
         f.wait(Duration.zero);
         final waiting = holder.units['scout-1']!.private!.waiting.single;
 
-        expect(waiting.order, const Observe(unitId: 'scout-1'));
-        expect(waiting.seq, f.battle.takeSeq() - 1);
-        expect(waiting.until, greaterThan(f.battle.time));
-        expect(f.battle.waitingOf('scout-1'), hasLength(1));
+        expect(
+          waiting,
+          WaitingOrder(
+            seq: delayed.seq,
+            order: const Observe(unitId: 'scout-1'),
+            until: delayed.until,
+          ),
+        );
+        expect(delayed.until, greaterThan(f.battle.time));
 
         f.wait(waiting.until - f.battle.time);
 
@@ -292,6 +298,11 @@ void main() {
         expect(full.ap, settings.potAp);
         expect(full.capturedAt, greaterThan(f.battle.time));
         expect(other.relics['relic-1']!.capture, isNull);
+
+        f.wait(full.capturedAt! - f.battle.time);
+
+        expect(capturing.relics['relic-1']!.owner, 'team-2');
+        expect(capturing.relics['relic-1']!.capture, isNull);
       });
     });
 

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:battle_host/battle_host.dart';
 import 'package:battle_map/battle_map.dart';
 import 'package:battle_pathfinding/battle_pathfinding.dart';
+import 'package:battle_protocol/battle_protocol.dart' as wire;
 import 'package:battle_rules/battle_rules.dart';
 import 'package:test/test.dart';
 
@@ -249,6 +250,42 @@ void main() {
   });
 
   group('Battle.advanceTo', () {
+    test('COMBAT-06 gives the orders of a unit that wait, in the order they '
+        'run, and drops each when it runs', () {
+      final battle = start();
+      final unitId = battle.state.units.values.first.id;
+      RunOrder run(int seq) => RunOrder(
+        wire.Command(
+          sender: const wire.Sender(accountId: 'a-1', sectionId: 's-1'),
+          sentAt: Duration.zero,
+          order: wire.Reload(unitId: unitId),
+        ).stamped(origin: wire.Origin.player, seq: seq),
+      );
+      final late = run(1);
+      final first = run(2);
+      final tied = run(3);
+      battle
+        ..schedule(const Duration(seconds: 30), late)
+        ..schedule(const Duration(seconds: 10), first)
+        ..schedule(const Duration(seconds: 10), tied)
+        ..schedule(const Duration(seconds: 5), const HoldEnds());
+
+      expect(battle.waitingOf(unitId), [
+        (const Duration(seconds: 10), first),
+        (const Duration(seconds: 10), tied),
+        (const Duration(seconds: 30), late),
+      ]);
+      expect(battle.waitingOf('nobody'), isEmpty);
+
+      battle.advanceTo(const Duration(seconds: 15));
+
+      expect(battle.waitingOf(unitId), [(const Duration(seconds: 30), late)]);
+
+      battle.advanceTo(const Duration(seconds: 30));
+
+      expect(battle.waitingOf(unitId), isEmpty);
+    });
+
     test('COMBAT-02 gives the lazy AP of every unit and HQ at any time', () {
       final battle = start()
         ..change((state) {

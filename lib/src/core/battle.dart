@@ -538,7 +538,10 @@ final class Battle {
   /// The orders of [unitId] that wait for AP or its weapon (COMBAT-06),
   /// with the battle time each runs, in the order they run.
   List<(Duration, RunOrder)> waitingOf(String unitId) =>
-      List.unmodifiable(_waiting[unitId] ?? const <(Duration, RunOrder)>[]);
+      switch (_waiting[unitId]) {
+        final waiting? => List.unmodifiable(waiting),
+        null => const [],
+      };
 
   /// What a snapshot keeps of this battle now (Memento, stack decision 2):
   /// [Battle.restore] gives it back.

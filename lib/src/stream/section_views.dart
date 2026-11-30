@@ -113,21 +113,20 @@ final class SectionViews {
   /// [relic] as [sectionId] knows it: what every section knows (MAP-49),
   /// and the capture under way by its own team (Q-REL-17, assumed).
   RelicView relic(RelicState relic, String sectionId) {
-    final pot = relic.capturePot;
+    final team = _state.sections[sectionId]!.team;
+    final capture = switch (relic.capturePot) {
+      final pot? when pot.isUnderWay && pot.team == team => CaptureView(
+        ap: pot.ap,
+        potAp: battle.settings.capture.potAp,
+        capturedAt: CaptureRules(battle.settings.capture).capturedAt(pot),
+      ),
+      _ => null,
+    };
     return RelicView(
       relicId: relic.id,
       position: positionOf(relic.cell),
       owner: relic.owner,
-      capture:
-          pot == null ||
-              !pot.isUnderWay ||
-              pot.team != _state.sections[sectionId]!.team
-          ? null
-          : CaptureView(
-              ap: pot.ap,
-              potAp: battle.settings.capture.potAp,
-              capturedAt: CaptureRules(battle.settings.capture).capturedAt(pot),
-            ),
+      capture: capture,
     );
   }
 
