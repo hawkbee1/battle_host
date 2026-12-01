@@ -183,6 +183,7 @@ final class ServeCommand extends Command<int> {
         address: address,
         lease: Duration(seconds: lease),
         reporter: reporter,
+        sectionLogs: AppwriteSectionLogStore(storage),
       ),
       poll: Duration(seconds: poll),
     );

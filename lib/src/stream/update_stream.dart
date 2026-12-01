@@ -4,6 +4,7 @@ import 'package:battle_host/src/fog/fog_of_war.dart';
 import 'package:battle_host/src/stream/section_views.dart';
 import 'package:battle_protocol/battle_protocol.dart';
 import 'package:battle_rules/battle_rules.dart' show Deployed;
+import 'package:battle_stats/battle_stats.dart' show Learned;
 
 /// A section's end of the update stream (a port, stack decision 7): the
 /// endpoints of M6 Issue 5 implement it over a socket.
@@ -46,6 +47,11 @@ final class _Sent {
 /// (decision 236). Its relic alerts
 /// reach the previous owner team's players at once, or on their next
 /// connection (RELIC-10, decision 233, `PendingAlerts`).
+///
+/// At each flush it also records in the battle's `learned`, for every
+/// section of the battle, subscribed or not, what it learned of each entry
+/// heard since the last one, by the same visibility (decisions 234, 237):
+/// the players' battle log is cut by it (M7.18).
 /// {@endtemplate}
 final class UpdateStream {
   /// {@macro update_stream}
@@ -59,7 +65,9 @@ final class UpdateStream {
 
   final _subscribers = <SectionSubscriber, _Sent>{};
   final _heard = <LogEntry>[];
+  final _positions = <int?>[];
   final _senders = <int, String>{};
+  final _seen = <String, SectionSight>{};
   BattleState _before;
 
   FogOfWar get _fog => battle.orders.fog;
@@ -109,10 +117,13 @@ final class UpdateStream {
   void unsubscribe(SectionSubscriber subscriber) =>
       _subscribers.remove(subscriber);
 
-  /// Hears [entry], just logged: its events go out with the next [flush];
-  /// a relic alert goes out at once to the connected players it is for.
-  void hear(LogEntry entry) {
+  /// Hears [entry], just logged at the log [position]: its events go out
+  /// with the next [flush], which records what each section learned of it;
+  /// a relic alert goes out at once to the connected players it is for. An
+  /// entry heard with no position is sent, not recorded.
+  void hear(LogEntry entry, {int? position}) {
     _heard.add(entry);
+    _positions.add(position);
     if (entry.command case Command(:final seq?, :final sender)) {
       _senders[seq] = sender.sectionId;
     }
@@ -132,14 +143,72 @@ final class UpdateStream {
   }
 
   /// Sends each subscriber the update of what changed since the last one,
-  /// if anything did: after each tick and each accepted order.
+  /// if anything did, and records what each section learned: after each
+  /// tick and each accepted order.
   void flush() {
     for (final MapEntry(key: subscriber, value: sent) in _subscribers.entries) {
       final update = _update(sent);
       if (update != null) subscriber.send(update);
     }
+    _record();
     _heard.clear();
+    _positions.clear();
     _before = battle.state;
+  }
+
+  /// Records in the battle's `learned` what each section learned of the
+  /// entries heard since the last flush: what it knew then or knows now, by
+  /// [_visibility]; a shot cut down to what it saw (decisions 234, 237).
+  void _record() {
+    final state = battle.state;
+    for (final section in state.sections.values) {
+      final id = section.id;
+      final sight = _fog.of(id);
+      final before = _seen[id];
+      _seen[id] = sight;
+      if (_heard.isEmpty) continue;
+      bool knows(String unit) => unit.startsWith('hq-')
+          ? sight.hqs.contains(unit.substring(3)) ||
+                (before?.hqs.contains(unit.substring(3)) ?? false)
+          : sight.units.contains(unit) ||
+                (before?.units.contains(unit) ?? false) ||
+                !_isUnit(unit);
+      for (final (at, entry) in _heard.indexed) {
+        final position = _positions[at];
+        if (position == null) continue;
+        for (final (index, event) in entry.events.indexed) {
+          final learned = switch (_visibility(event, id, section.team, knows)) {
+            _Visibility.shown => Learned.whole,
+            _Visibility.hidden => null,
+            _Visibility.shot => _shotLearned(event as Attacked, knows),
+          };
+          if (learned != null) {
+            battle.learned.record(position, index, id, learned);
+          }
+        }
+      }
+    }
+  }
+
+  /// What a section that [knows] some units learned of [shot], as [_events]
+  /// cuts it: the whole shot when it sees the shooter and every unit hit;
+  /// the shooter's firing and the hits it sees when it sees the shooter
+  /// (COMBAT-58); only the hits it sees when it does not (COMBAT-57);
+  /// nothing when it sees neither.
+  static Learned? _shotLearned(Attacked shot, bool Function(String) knows) {
+    final impacts = [
+      for (final (index, impact) in shot.impacts.indexed)
+        if (knows(impact.targetId)) index,
+    ];
+    final shooter = knows(shot.attackerId);
+    if (!shooter) {
+      return impacts.isEmpty ? null : Learned(shooter: false, impacts: impacts);
+    }
+    return shot.hit &&
+            impacts.isNotEmpty &&
+            impacts.length == shot.impacts.length
+        ? Learned.whole
+        : Learned(impacts: impacts);
   }
 
   TickUpdate? _update(_Sent sent) {

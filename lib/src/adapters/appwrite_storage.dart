@@ -1,10 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:battle_backend/battle_backend.dart' show sectionLogFileId;
 import 'package:battle_host/src/adapters/counts.dart';
 import 'package:battle_host/src/ports/log_sink.dart';
 import 'package:battle_host/src/ports/snapshot_store.dart';
 import 'package:battle_protocol/battle_protocol.dart';
+import 'package:battle_stats/battle_stats.dart' show LogLine, encodeLogLines;
 import 'package:dart_appwrite/dart_appwrite.dart';
 import 'package:hawkbee_schema/hawkbee_schema.dart';
 
@@ -82,6 +85,46 @@ final class AppwriteLogSink implements LogSink {
       at += batch.length;
     }
     return List.unmodifiable(entries);
+  }
+}
+
+/// {@template appwrite_section_log_store}
+/// Each section's log of an ended battle in Appwrite Storage (Adapter,
+/// M7.18): one file per section in [bucketId], named by
+/// `sectionLogFileId`, its lines one JSON object a line, compressed with
+/// gzip. Players never read the bucket: the `bt_battle_log` function reads
+/// a player's own section's file for it. A file written again finds itself
+/// there and is left.
+/// {@endtemplate}
+final class AppwriteSectionLogStore implements SectionLogStore {
+  /// {@macro appwrite_section_log_store}
+  new(this.storage, {this.bucketId = AppwriteIds.battleLogsBucketId});
+
+  /// The Storage service of a server client.
+  final Storage storage;
+
+  /// The bucket.
+  final String bucketId;
+
+  @override
+  Future<void> write(
+    String battleId,
+    String sectionId,
+    List<LogLine> lines,
+  ) async {
+    final id = sectionLogFileId(battleId, sectionId);
+    try {
+      await storage.createFile(
+        bucketId: bucketId,
+        fileId: id,
+        file: InputFile.fromBytes(
+          bytes: gzip.encode(utf8.encode(encodeLogLines(lines))),
+          filename: '$id.btsl.gz',
+        ),
+      );
+    } on AppwriteException catch (error) {
+      if (error.code != 409) rethrow;
+    }
   }
 }
 

@@ -17,6 +17,7 @@ import 'package:battle_host/src/ports/write_ahead_log.dart';
 import 'package:battle_host/src/stream/update_stream.dart';
 import 'package:battle_protocol/battle_protocol.dart';
 import 'package:battle_rules/battle_rules.dart';
+import 'package:battle_stats/battle_stats.dart' show BattleLog, LogLine;
 
 /// {@template simulation_host}
 /// One host process (stack decision 1): several battles, each started from
@@ -74,6 +75,7 @@ final class SimulationHost {
     logs: logs,
     snapshots: snapshots,
     reporter: reporter,
+    beforeSnapshot: (id) => _streams[id]?.flush(),
   );
 
   final _commands = <String, CommandSink>{};
@@ -114,33 +116,30 @@ final class SimulationHost {
     final now = clock.now();
     _run(battle, startedAt: now);
     try {
-      _journal.open(
-        battle,
-        startedAt: now,
-        now: now,
-        start: LogEntry(
-          at: Duration.zero,
-          events: [
-            BattleStarted(
-              battleId: battle.id,
-              mapId: battle.map.id,
-              seed: battle.random.seed,
+      final start = LogEntry(
+        at: Duration.zero,
+        events: [
+          BattleStarted(
+            battleId: battle.id,
+            mapId: battle.map.id,
+            seed: battle.random.seed,
+          ),
+          BattleStartTime(startedAt: now.toUtc()),
+          for (final section in battle.state.sections.values)
+            SectionJoined(
+              sectionId: section.id,
+              accountId: section.accountId,
+              team: section.team,
+              units: [
+                for (final unit in battle.state.units.values)
+                  if (unit.sectionId == section.id)
+                    JoinedUnit(unitId: unit.id, unitType: unit.type.id),
+              ],
             ),
-            BattleStartTime(startedAt: now.toUtc()),
-            for (final section in battle.state.sections.values)
-              SectionJoined(
-                sectionId: section.id,
-                accountId: section.accountId,
-                team: section.team,
-                units: [
-                  for (final unit in battle.state.units.values)
-                    if (unit.sectionId == section.id)
-                      JoinedUnit(unitId: unit.id, unitType: unit.type.id),
-                ],
-              ),
-          ],
-        ),
+        ],
       );
+      _streams[battle.id]!.hear(start, position: 0);
+      _journal.open(battle, startedAt: now, now: now, start: start);
     } on Object {
       _battles.remove(battle.id);
       _commands.remove(battle.id);
@@ -189,14 +188,25 @@ final class SimulationHost {
       (uploadedTo - held.from).clamp(0, held.entries.length),
     );
     final replayed = [...uploaded, ...unsent];
-    replay(battle, replayed, from: snapshot.position);
+    // What each section learned of the replayed entries is recorded again,
+    // each at its time, by the visibility of the update stream (M7.18).
+    battle.learned.forgetFrom(snapshot.position);
+    final stream = UpdateStream(battle);
+    replay(
+      battle,
+      replayed,
+      from: snapshot.position,
+      onReplayed: (position, entry) => stream
+        ..hear(entry, position: position)
+        ..flush(),
+    );
     // The alerts of the replayed entries: nobody is connected yet.
     for (final entry in replayed) {
       battle.alerts.hear(entry, battle.state);
     }
     _checkFree(battleId);
     _failed.remove(battleId);
-    _run(battle, startedAt: startedAt);
+    _run(battle, startedAt: startedAt, stream: stream);
     _journal.open(
       battle,
       startedAt: startedAt,
@@ -286,6 +296,43 @@ final class SimulationHost {
     }
   }
 
+  /// The whole log of the battle [battleId] so far: its uploaded batches,
+  /// then what its write-ahead log holds beyond them.
+  ///
+  /// Throws an [ArgumentError] for a battle that does not run.
+  Future<List<LogEntry>> logOf(String battleId) async {
+    _streamOf(battleId);
+    final uploaded = await logs.read(battleId);
+    final held = wal.read(battleId);
+    return [
+      ...uploaded,
+      ...held.entries.skip(
+        (uploaded.length - held.from).clamp(0, held.entries.length),
+      ),
+    ];
+  }
+
+  /// The log of each section of the battle [battleId], as its players read
+  /// it: cut to what it learned (decisions 234, 237), in lines whose player
+  /// is the section's account (M7.18).
+  ///
+  /// Throws an [ArgumentError] for a battle that does not run.
+  Future<Map<String, List<LogLine>>> sectionLogs(String battleId) async {
+    final entries = await logOf(battleId);
+    final battle = _battles[battleId]!;
+    _streamOf(battleId).flush();
+    return {
+      for (final sectionId in battle.state.sections.keys)
+        sectionId: [
+          for (final row in (BattleLog.section(
+            sectionId,
+            battle.learned,
+          )..addAll(entries)).rows)
+            LogLine.fromRow(row),
+        ],
+    };
+  }
+
   /// Takes a snapshot of the battle [battleId] now: before a planned stop,
   /// or once a battle is set up. It is kept once its log is uploaded.
   ///
@@ -321,16 +368,21 @@ final class SimulationHost {
     }
   }
 
-  void _run(Battle battle, {required DateTime startedAt}) {
+  void _run(
+    Battle battle, {
+    required DateTime startedAt,
+    UpdateStream? stream,
+  }) {
     _battles[battle.id] = battle;
     _startedAt[battle.id] = startedAt;
-    final stream = _streams[battle.id] = UpdateStream(battle);
+    final updates = _streams[battle.id] = stream ?? UpdateStream(battle);
     _commands[battle.id] = RateLimitedCommands(
       inner: BattleCommands(
         battle: battle,
         record: (entry) {
+          final position = _journal.position(battle.id);
           _journal.append(battle.id, entry);
-          stream.hear(entry);
+          updates.hear(entry, position: position);
         },
       ),
       limit: rateLimit,

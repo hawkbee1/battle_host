@@ -81,7 +81,8 @@ void main() {
         '--port',
         '0',
       ], until: () => stop.future);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      // Long enough for a tick even when the whole suite runs at once.
+      await Future<void>.delayed(const Duration(milliseconds: 500));
       stop.complete();
 
       expect(await code, ExitCode.success.code);

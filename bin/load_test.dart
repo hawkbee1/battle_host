@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -7,6 +8,7 @@ import 'package:battle_host/load.dart';
 import 'package:battle_pathfinding/battle_pathfinding.dart';
 import 'package:battle_protocol/battle_protocol.dart';
 import 'package:battle_rules/battle_rules.dart';
+import 'package:battle_stats/battle_stats.dart' show encodeLogLines;
 
 /// P-01, P-02 and P-03 on the host (M5 Issue 19): battles of the load
 /// script on one map, in one process, over simulated time. Prints one
@@ -22,7 +24,9 @@ import 'package:battle_rules/battle_rules.dart';
 /// - `bench=host_memory`: the process's resident memory before the map,
 ///   with the map, with the battles placed, and at the end;
 /// - `bench=host_log`: the log of the first battle: entries, bytes an entry,
-///   uploads, their size compressed, and its snapshot's size;
+///   uploads, their size compressed, and its snapshot's size; what its
+///   sections learned (M7.18), encoded, and its sections' logs as their
+///   players read them, compressed;
 /// - `bench=host_paths`: P-01 with the search data shared by every mover
 ///   of the map: 2 km paths and paths across the map.
 ///
@@ -187,6 +191,15 @@ Future<void> main(List<String> args) async {
     host[first]!.save(),
     startedAt: DateTime.utc(2026, 11, 6),
   );
+  final learned = host[first]!.learned.encode();
+  final learnedWatch = Stopwatch()..start();
+  final sectionLogs = await host.sectionLogs(first);
+  learnedWatch.stop();
+  final sectionLogsGz = sectionLogs.values.fold(
+    0,
+    (sum, lines) =>
+        sum + gzip.encode(utf8.encode(encodeLogLines(lines))).length,
+  );
   _print(
     'bench=host_log battle=$first entries=$entries events=$events '
     'bytes_per_entry=${(raw / entries).round()} log_mb=${_mb(raw)} '
@@ -194,7 +207,12 @@ Future<void> main(List<String> args) async {
     'upload_bytes_p50=${sizes[sizes.length ~/ 2]} '
     'upload_bytes_max=${sizes.last} '
     'uploaded_mb=${_mb(uploaded)} snapshot_kb=${snapshotRaw.length ~/ 1024} '
-    'snapshot_gz_kb=${gzip.encode(snapshotRaw).length ~/ 1024}',
+    'snapshot_gz_kb=${gzip.encode(snapshotRaw).length ~/ 1024} '
+    'learned_kb=${learned.length ~/ 1024} '
+    'learned_gz_kb=${gzip.encode(learned).length ~/ 1024} '
+    'section_logs=${sectionLogs.length} '
+    'section_logs_gz_kb=${sectionLogsGz ~/ 1024} '
+    'section_logs_ms=${learnedWatch.elapsedMilliseconds}',
   );
 
   _paths(host[first]!, plan);

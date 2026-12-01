@@ -7,6 +7,7 @@ import 'package:battle_host/src/orders/command_handler.dart';
 import 'package:battle_host/src/stream/pending_alerts.dart';
 import 'package:battle_protocol/battle_protocol.dart';
 import 'package:battle_rules/battle_rules.dart';
+import 'package:battle_stats/battle_stats.dart' show SectionsLearned;
 
 /// Something a battle must do at a set time.
 sealed class BattleTimer {
@@ -138,6 +139,7 @@ final class BattleMemento {
     required this.timers,
     required this.timersFired,
     this.alerts = const {},
+    this.learned,
   });
 
   /// The battle.
@@ -176,6 +178,10 @@ final class BattleMemento {
   /// The relic alerts its players have not received yet, by account
   /// (decision 233).
   final Map<String, List<RelicAlert>> alerts;
+
+  /// What each section learned of each event of its log so far (M7.18);
+  /// null for none.
+  final SectionsLearned? learned;
 }
 
 /// {@template battle}
@@ -314,6 +320,7 @@ final class Battle {
             minStartingMoney: memento.minStartingMoney,
             state: memento.state,
             alerts: PendingAlerts(memento.alerts),
+            learned: memento.learned,
           )
           .._time = memento.time
           .._nextSeq = memento.nextSeq
@@ -334,7 +341,9 @@ final class Battle {
     required this.minStartingMoney,
     required this._state,
     PendingAlerts? alerts,
-  }) : alerts = alerts ?? PendingAlerts();
+    SectionsLearned? learned,
+  }) : alerts = alerts ?? PendingAlerts(),
+       learned = learned ?? SectionsLearned();
 
   static void _unique(Map<String, Object> seen, String id, String what) {
     if (seen.containsKey(id)) {
@@ -425,6 +434,11 @@ final class Battle {
 
   /// The relic alerts its players have not received yet (decision 233).
   final PendingAlerts alerts;
+
+  /// What each section learned of each event of its log (decisions 234,
+  /// 237): the update stream records it, the snapshots keep it, and the
+  /// players' battle log is cut by it (M7.18).
+  final SectionsLearned learned;
 
   BattleState _state;
   Duration _time = Duration.zero;
@@ -558,6 +572,7 @@ final class Battle {
     timers: _timers.pending,
     timersFired: _fired,
     alerts: alerts.pending,
+    learned: learned,
   );
 
   /// Brings the battle to the battle time [to], firing the timers due on

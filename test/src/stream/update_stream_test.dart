@@ -4,6 +4,7 @@ import 'package:battle_host/battle_host.dart';
 import 'package:battle_pathfinding/battle_pathfinding.dart' show CellRef;
 import 'package:battle_protocol/battle_protocol.dart';
 import 'package:battle_rules/battle_rules.dart';
+import 'package:battle_stats/battle_stats.dart' show Learned;
 import 'package:test/test.dart';
 
 import '../../helpers/plain.dart';
@@ -775,6 +776,65 @@ void main() {
         final missed = holders['s-1']!.received.whereType<TickUpdate>().single;
         expect(missed.events, isEmpty);
         expect(missed.fired.single.shots, 1);
+      });
+
+      test('decisions 234 and 237 M7.18 records what every section learned '
+          'of each event, by the visibility of its updates', () {
+        Attacked shot(String attacker, String target, {bool hit = true}) =>
+            Attacked(
+              attackerId: attacker,
+              sectionId: 's-2',
+              weapon: 'rifle',
+              hit: hit,
+              impacts: [
+                Impact(
+                  targetId: target,
+                  targetType: 'soldier',
+                  damage: 12,
+                  friendly: false,
+                  result: ImpactResult.damaged,
+                ),
+              ],
+            );
+        stream
+          ..hear(
+            LogEntry(
+              at: f.battle.time,
+              events: [
+                // s-1 and s-2 see both; s-3 sees neither.
+                shot('soldier-2', 'soldier-1'),
+                // s-3 sees its unit hit, not the shooter.
+                shot('soldier-4', 'soldier-3'),
+                // s-1 sees the shooter, not its target.
+                shot('soldier-2', 'soldier-3', hit: false),
+                const RelicLost(relicId: 'relic-2'),
+              ],
+            ),
+            position: 7,
+          )
+          ..hear(
+            LogEntry(
+              at: f.battle.time,
+              events: const [RelicLost(relicId: 'relic-1')],
+            ),
+          )
+          ..flush();
+        final learned = f.battle.learned;
+
+        expect(learned.of('s-1', 7, 0), Learned.whole);
+        expect(learned.of('s-3', 7, 0), isNull);
+        expect(
+          learned.of('s-3', 7, 1),
+          const Learned(shooter: false, impacts: [0]),
+        );
+        expect(learned.of('s-1', 7, 1), isNull);
+        expect(learned.of('s-1', 7, 2), const Learned(impacts: []));
+        for (final section in ['s-1', 's-2', 's-3']) {
+          expect(learned.of(section, 7, 3), Learned.whole);
+        }
+        // 0: the start entry; the entry heard with no position is not
+        // recorded.
+        expect(learned.positions, [0, 7]);
       });
 
       test('HQ-29 a unit stored leaves the other sections views, and stays '

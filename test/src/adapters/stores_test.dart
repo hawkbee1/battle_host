@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:battle_backend/battle_backend.dart' show sectionLogFileId;
 import 'package:battle_host/battle_host.dart';
 import 'package:battle_protocol/battle_protocol.dart';
+import 'package:battle_stats/battle_stats.dart' show LogLine, decodeLogLines;
 import 'package:dart_appwrite/dart_appwrite.dart';
 import 'package:hawkbee_schema/hawkbee_schema.dart';
 import 'package:test/test.dart';
@@ -78,6 +81,50 @@ void main() {
       );
       expect(() => AppwriteLogSink.fileId('../b-1', 0), throwsArgumentError);
       expect(AppwriteLogSink.fileId('a' * maxBattleIdLength, 1).length, 36);
+    });
+  });
+
+  group(MemorySectionLogStore, () {
+    test("keeps a section's log once", () async {
+      final store = MemorySectionLogStore();
+      const first = [LogLine(at: Duration(seconds: 1))];
+
+      await store.write('b-1', 's-1', first);
+      await store.write('b-1', 's-1', const []);
+
+      expect(store.logOf('b-1', 's-1'), first);
+      expect(store.logOf('b-1', 's-2'), isNull);
+    });
+  });
+
+  group(AppwriteSectionLogStore, () {
+    late FakeStorage fake;
+
+    setUp(() => fake = FakeStorage());
+
+    test("writes a section's log as gzip lines under its file ID, "
+        'once', () async {
+      final store = AppwriteSectionLogStore(fake.storage);
+      const lines = [
+        LogLine(at: Duration(seconds: 1), unitId: 'soldier-1'),
+        LogLine(at: Duration(seconds: 2)),
+      ];
+
+      await store.write('b-1', 's-1', lines);
+      await store.write('b-1', 's-1', const []);
+
+      final data = fake
+          .files['${AppwriteIds.battleLogsBucketId}/${sectionLogFileId('b-1', 's-1')}']!;
+      expect(decodeLogLines(utf8.decode(gzip.decode(data))), lines);
+    });
+
+    test('passes on the errors other than a file already there', () async {
+      fake.failing = 500;
+
+      await expectLater(
+        AppwriteSectionLogStore(fake.storage).write('b-1', 's-1', const []),
+        throwsA(isA<AppwriteException>()),
+      );
     });
   });
 
