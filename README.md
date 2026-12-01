@@ -105,6 +105,14 @@ section, unit, unit type, action, result, origin and sequence number. It is for
 development: with the server's key it shows every event, unfiltered by what each section
 saw. Logs written before the start entry carried `BattleStartTime` have no date and time.
 
+What players read is cut per section (M7.18): at each flush the update stream records, for
+every section, what it learned of each logged entry, by the visibility of its updates
+(`Battle.learned`, kept in the snapshots; a recovery records the replayed entries again).
+When a battle has ended, `BattlePlacement` writes each section's log (`BattleLog.section`,
+as `LogLine`s, one JSON object a line, gzip) to `bt_battle_logs` under
+`sectionLogFileId(battle, section)`, before the battle's result. Players never read the
+bucket: the `bt_battle_log` function reads their own section's file for them.
+
 ## Load test
 
 `bin/load_test.dart` plays a 1,000-unit battle on a real map over a simulated day through
