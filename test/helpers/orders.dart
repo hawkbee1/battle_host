@@ -207,9 +207,13 @@ Position centreOf(Battle battle, CellRef cell) {
 }
 
 /// Everything [battle] holds, as its snapshot writes it: its state, time,
-/// timers, random and sequence numbers.
-String snapshotOf(Battle battle) =>
-    utf8.decode(encodeSnapshot(battle.save(), startedAt: DateTime.utc(2026)));
+/// timers, random and sequence numbers; not what its sections learned,
+/// which its update stream records and a bare replay does not (M7.18).
+String snapshotOf(Battle battle) => jsonEncode(
+  (jsonDecode(
+    utf8.decode(encodeSnapshot(battle.save(), startedAt: DateTime.utc(2026))),
+  ) as Map<String, Object?>)..remove('learned'),
+);
 
 /// The state of [battle], as its snapshot writes it.
 String stateOf(Battle battle) => jsonEncode(

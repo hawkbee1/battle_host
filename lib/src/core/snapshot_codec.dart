@@ -8,6 +8,7 @@ import 'package:battle_map/battle_map.dart';
 import 'package:battle_pathfinding/battle_pathfinding.dart';
 import 'package:battle_protocol/battle_protocol.dart' as wire;
 import 'package:battle_rules/battle_rules.dart';
+import 'package:battle_stats/battle_stats.dart' show SectionsLearned;
 
 /// The version of the snapshot format. A snapshot of another version is
 /// not read: a host restores only the snapshots of its own version.
@@ -56,6 +57,8 @@ Uint8List encodeSnapshot(
               },
           ],
       },
+    if (memento.learned case final learned? when !learned.isEmpty)
+      'learned': base64.encode(learned.encode()),
   }),
 );
 
@@ -109,6 +112,10 @@ DecodedSnapshot decodeSnapshot(
                   team: alert.text('team'),
                 ),
             ],
+      },
+      learned: switch (root.maybeText('learned')) {
+        final String learned => SectionsLearned.decode(base64.decode(learned)),
+        null => null,
       },
     ),
     startedAt: DateTime.fromMicrosecondsSinceEpoch(

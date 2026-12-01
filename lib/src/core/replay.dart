@@ -8,9 +8,17 @@ import 'package:battle_protocol/battle_protocol.dart';
 /// battle then stands at the time of the last entry, as the logged battle
 /// did.
 ///
+/// [onReplayed] hears each entry once it came out as logged, with its log
+/// position, at the battle time it was made.
+///
 /// Throws a [StateError] naming the log position of the first entry that
 /// does not come out as logged: the battle is then not the logged one.
-void replay(Battle battle, List<LogEntry> entries, {required int from}) {
+void replay(
+  Battle battle,
+  List<LogEntry> entries, {
+  required int from,
+  void Function(int position, LogEntry entry)? onReplayed,
+}) {
   final made = <LogEntry>[];
   Never diverged(int index) => throw StateError(
     'the replay of ${battle.id} diverges from its log at position '
@@ -40,6 +48,7 @@ void replay(Battle battle, List<LogEntry> entries, {required int from}) {
         if (made[checked] != entries.elementAtOrNull(checked)) {
           diverged(checked);
         }
+        onReplayed?.call(from + checked, made[checked]);
       }
     }
   } finally {

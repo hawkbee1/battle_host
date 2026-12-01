@@ -4,6 +4,7 @@ import 'package:battle_backend/battle_backend.dart';
 import 'package:battle_host/battle_host.dart';
 import 'package:battle_protocol/battle_protocol.dart';
 import 'package:battle_rules/battle_rules.dart';
+import 'package:battle_stats/battle_stats.dart' show LogLine;
 import 'package:hawkbee_schema/hawkbee_schema.dart';
 import 'package:test/test.dart';
 
@@ -143,6 +144,7 @@ void main() {
     Rows rows,
     SimulationHost host, {
     String hostId = 'host-1',
+    SectionLogStore? sectionLogs,
   }) => BattlePlacement(
     rows: rows,
     host: host,
@@ -150,6 +152,7 @@ void main() {
     mapIds: const {'valley'},
     address: 'http://$hostId:8080',
     reporter: reporter,
+    sectionLogs: sectionLogs,
   );
 
   Future<HostRow?> hostRow(Rows rows, String hostId) async =>
@@ -378,6 +381,35 @@ void main() {
         'weapon': 'machine_gun',
       });
       expect(result.sections['s-2']!.units.single.weapon, isNull);
+    });
+
+    test("M7.18 writes each section's log of an ended battle before its "
+        'result, and tries again when it fails', () async {
+      final rows = await warRows();
+      final host = hostOn();
+      final logs = _FailingOnceLogs();
+      final placement = placementOf(rows, host, sectionLogs: logs);
+      await placement.sync();
+      host['b-1']!.change(
+        (state) => state.withVictory(
+          VictoryState(
+            relicOwners: state.victory!.relicOwners,
+            teams: state.victory!.teams,
+            winner: const BattleWon(team: 'team-2', kind: VictoryKind.lastHq),
+          ),
+        ),
+      );
+
+      expect(await placement.report(), isEmpty);
+      expect((await battleRow(rows)).status, BattleStatus.running);
+      expect(reporter.reports.last.$2, 'b-1');
+      expect(await placement.report(), ['b-1']);
+      expect(logs.inner.logOf('b-1', 's-1'), isNotEmpty);
+      expect(logs.inner.logOf('b-1', 's-2'), isNotEmpty);
+      expect(
+        logs.inner.logOf('b-1', 's-1')!.map((line) => line.player).toSet(),
+        {'a-1', null},
+      );
     });
 
     test('does not report a battle whose row is gone', () async {
@@ -852,4 +884,19 @@ void main() {
 final class _Silent implements SectionSubscriber {
   @override
   void send(HostMessage message) {}
+}
+
+/// Section logs whose first write fails.
+final class _FailingOnceLogs implements SectionLogStore {
+  final inner = MemorySectionLogStore();
+  var _failed = false;
+
+  @override
+  Future<void> write(String battleId, String sectionId, List<LogLine> lines) {
+    if (!_failed) {
+      _failed = true;
+      throw StateError('storage down');
+    }
+    return inner.write(battleId, sectionId, lines);
+  }
 }

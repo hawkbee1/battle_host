@@ -30,6 +30,7 @@ final class Journal {
     required this.reporter,
     this.uploadEvery = const Duration(seconds: 10),
     this.snapshotEvery = const Duration(minutes: 5),
+    this.beforeSnapshot,
   });
 
   /// The local write-ahead log.
@@ -49,6 +50,10 @@ final class Journal {
 
   /// How often a battle with new entries is snapshotted.
   final Duration snapshotEvery;
+
+  /// Called with a battle's ID just before its snapshot is taken: what
+  /// the battle has not recorded yet is recorded then (M7.18).
+  final void Function(String battleId)? beforeSnapshot;
 
   final _logs = <String, _BattleLog>{};
   final _work = <Future<void>>{};
@@ -93,6 +98,12 @@ final class Journal {
     wal.append(battleId, log.position, entry);
     log.unsent.add(entry);
   }
+
+  /// The log position of the next entry of [battleId]: how many entries
+  /// its log holds.
+  ///
+  /// Throws an [ArgumentError] for a battle it does not keep.
+  int position(String battleId) => _log(battleId).position;
 
   /// Stops keeping the log of [battleId], a battle that stopped: what
   /// waits for upload stays in the write-ahead log only.
@@ -146,6 +157,7 @@ final class Journal {
       (throw ArgumentError.value(battleId, 'battleId', 'is not kept'));
 
   void _take(_BattleLog log) {
+    beforeSnapshot?.call(log.battle.id);
     log
       ..seal()
       ..waiting = BattleSnapshot(
