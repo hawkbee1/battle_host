@@ -160,7 +160,9 @@ final class FogOfWar {
   }
 
   /// Whether [observer] sees the ground at [cell] (COMBAT-12): where
-  /// artillery may aim.
+  /// artillery may aim. It does when it would see a soldier standing there:
+  /// the line ends `vision.ground_target_height_m` above the ground
+  /// (decision 246).
   bool seesGround(UnitState observer, CellRef cell) => vision.unitSees(
     unit: observer.type,
     weather: battle.state.weather,
@@ -169,6 +171,7 @@ final class FogOfWar {
       cell,
       fromFlying: observer.flying,
       fromHeightM: observer.type.hitBox.height,
+      toHeightM: vision.terrain.vision.groundTargetHeightM,
     ),
     time: battle.time,
     observation: observer.observation,
