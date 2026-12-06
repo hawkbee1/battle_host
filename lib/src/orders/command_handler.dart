@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:battle_host/src/core/battle.dart';
 import 'package:battle_host/src/core/battle_setup.dart';
 import 'package:battle_host/src/core/battle_state.dart';
@@ -19,6 +21,10 @@ import 'package:battle_rules/battle_rules.dart';
 
 /// The ID of [team]'s HQ as a target or a mover.
 String hqId(String team) => 'hq-$team';
+
+/// How far under the top of its hit volume a first-person shot leaves,
+/// in metres: at the eyes, inside the shooter's own volume (decision 248).
+const _eyeBelowTopM = 0.05;
 
 /// A shot's aim: its weapon, the target's cell, armor and defense, and the
 /// sight line to it.
@@ -1370,11 +1376,13 @@ final class CommandHandler {
     if (weapon == null) return refused(WeaponRefusal.noWeapon);
     if (weapon.projectileSpeedMps == null) return refused(HostRule.notAimed);
     return _shoot(unit, (shooter) {
-      // The shot leaves from the middle of the shooter's hit volume, which
-      // the rules core then skips as the shooter's own.
+      // The shot leaves from the eyes, where the player looks from (decision
+      // 248): just under the top of the shooter's hit volume, which still
+      // holds it, so the rules core skips that volume as the shooter's own.
+      final height = shooter.type.hitBox.height;
       final origin =
           world.pointOf(shooter.cell!, flying: shooter.flying) +
-          Vec3(0, 0, shooter.type.hitBox.height / 2);
+          Vec3(0, 0, math.max(height / 2, height - _eyeBelowTopM));
       final targets = <ShotTarget>[
         // A carried unit has no hit volume of its own: it takes a share of
         // its transport's hits (COMBAT-54).

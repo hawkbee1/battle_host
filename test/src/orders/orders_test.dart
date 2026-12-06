@@ -746,6 +746,54 @@ void main() {
     group('on a map of 2 m cells', () {
       setUp(() => f = OrdersFixture(map: valleyOfCells(2)));
 
+      group('decision 248 a first-person shot', () {
+        /// The aim of a soldier on [from] who looks from its eyes, 5 cm under
+        /// the top of its 1.8 m hit volume, at [heightM] above the ground of
+        /// [to].
+        Direction lookFromEyes(CellRef from, CellRef to, double heightM) {
+          final eyes = centreOf(f.battle, from);
+          final seen = centreOf(f.battle, to);
+          return Direction.of(
+            seen.x - eyes.x,
+            seen.y - eyes.y,
+            seen.z + heightM - (eyes.z + 1.75),
+          );
+        }
+
+        Attacked fireFromEyes(CellRef to, double heightM) {
+          f.wait(const Duration(seconds: 2));
+          return eventsOf(
+                FireAimed(
+                  unitId: 'soldier-1',
+                  aim: lookFromEyes(const CellRef(6, 0), to, heightM),
+                  fireTime: f.battle.time,
+                ),
+              ).single
+              as Attacked;
+        }
+
+        // Team 1's HQ stands on cell (0, 0): its walls stand 5 m around the
+        // centre of that cell, soldier-2 6 m east of it.
+        setUp(() {
+          place('soldier-1', const CellRef(6, 0));
+          place('soldier-2', const CellRef(3, 0));
+        });
+
+        test('hits the HQ only within its building as drawn: a shot at a '
+            'unit outside its walls hits that unit', () {
+          final hit = fireFromEyes(const CellRef(3, 0), 0.9);
+
+          expect(hit.impacts.single.targetId, equals('soldier-2'));
+        });
+
+        test('leaves from the eyes: aimed from there at the shins of a '
+            'close unit, it hits that unit', () {
+          final hit = fireFromEyes(const CellRef(3, 0), 0.45);
+
+          expect(hit.impacts.single.targetId, equals('soldier-2'));
+        });
+      });
+
       test('an object that blocks sight still stands 10 m tall: a shot '
           'rising over a building cell stops on it', () {
         place('soldier-1', const CellRef(7, 2));
