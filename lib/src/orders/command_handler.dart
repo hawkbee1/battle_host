@@ -997,8 +997,8 @@ final class CommandHandler {
   // Shots (COMBAT-11 to COMBAT-25, COMBAT-36 to COMBAT-41, COMBAT-55).
 
   /// The aim of [unit] at [targetId], or why it cannot fire at it: no
-  /// weapon, no such target, a flying target its weapon cannot reach, out of
-  /// range or not seen (COMBAT-11 to COMBAT-13).
+  /// weapon, no such target, a friend (decision 247), a flying target its
+  /// weapon cannot reach, out of range or not seen (COMBAT-11 to COMBAT-13).
   (_Aim?, Enum?) _aim(UnitState unit, String targetId) {
     final weapon = unit.weapon.weapon;
     if (weapon == null) return (null, WeaponRefusal.noWeapon);
@@ -1009,6 +1009,7 @@ final class CommandHandler {
       null => (null, false, '', 0.0, 0.0),
     };
     if (cell == null) return (null, HostRule.unknownTarget);
+    if (_isFriendOf(unit, targetId)) return (null, HostRule.targetIsFriendly);
     if (flying && weapon.airborneFactor == 0) {
       return (null, HostRule.cannotHitFlying);
     }
@@ -1096,14 +1097,22 @@ final class CommandHandler {
         : 0;
   }
 
+  /// Whether the unit or the HQ [targetId], which the battle has, is of
+  /// [unit]'s team.
+  bool _isFriendOf(UnitState unit, String targetId) =>
+      targetId.startsWith('hq-')
+      ? targetId.substring(3) == _teamOf(unit)
+      : _teamOf(_state.units[targetId]!) == _teamOf(unit);
+
+  /// The damage of [weapon] to [targetId]. Only a first-person shot hits a
+  /// friend this way, by accident: a fire order aims at enemies only
+  /// (decision 247).
   double _damageTo(WeaponType weapon, String targetId, UnitState shooter) {
+    final friendly = _isFriendOf(shooter, targetId);
     if (targetId.startsWith('hq-')) {
       return _damage.hit(
         weapon,
-        DamageTarget(
-          armorType: 'hq',
-          friendly: targetId.substring(3) == _teamOf(shooter),
-        ),
+        DamageTarget(armorType: 'hq', friendly: friendly),
       );
     }
     final target = _state.units[targetId]!;
@@ -1112,7 +1121,7 @@ final class CommandHandler {
       DamageTarget(
         armorType: target.type.armorType,
         flying: target.flying,
-        friendly: _teamOf(target) == _teamOf(shooter),
+        friendly: friendly,
       ),
     );
   }

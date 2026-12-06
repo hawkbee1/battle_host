@@ -194,6 +194,10 @@ enum HostRule {
   /// The battle has no such target.
   unknownTarget,
 
+  /// The target is a unit or the HQ of the shooter's own team: a fire order
+  /// aims at enemies only (decision 247).
+  targetIsFriendly,
+
   /// The target is out of the weapon's range.
   outOfRange,
 

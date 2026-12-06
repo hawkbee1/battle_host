@@ -70,6 +70,22 @@ void main() {
       });
     }
 
+    test('decision 247 refuses a fire order at a friend', () {
+      final f = _holding(shotAp);
+      final views = SectionViews(f.battle);
+      final check = _check.fire(
+        shooter: views.unit(f.unit('soldier-1'), 's-1'),
+        target: views.unit(f.unit('commander-1'), 's-1'),
+        time: f.battle.time,
+      );
+
+      expect(check, const PreCheckRefused(PreCheckRefusal.targetIsFriendly));
+      _agree(
+        check,
+        f.send(const Fire(unitId: 'soldier-1', targetId: 'commander-1')),
+      );
+    });
+
     for (final (name, ap, refused) in [
       (
         "COMBAT-06 refuses a capture contribution beyond the unit's AP",

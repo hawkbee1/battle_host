@@ -491,14 +491,28 @@ void main() {
     test(
       'COMBAT-25 a weapon with no airborne factor cannot fire at a flyer',
       () {
-        f.changeUnit('helicopter-1', (unit) => unit.copyWith(flying: true));
+        f.changeUnit('soldier-2', (unit) => unit.copyWith(flying: true));
 
         expect(
-          refusalOf(const Fire(unitId: 'mortar-1', targetId: 'helicopter-1')),
+          refusalOf(const Fire(unitId: 'mortar-1', targetId: 'soldier-2')),
           equals('cannot_hit_flying'),
         );
       },
     );
+
+    test('decision 247 a fire order never aims at a friend: a unit or the HQ '
+        'of its own team', () {
+      expect(
+        refusalOf(const Fire(unitId: 'soldier-1', targetId: 'commander-1')),
+        equals('target_is_friendly'),
+      );
+      expect(
+        refusalOf(Fire(unitId: 'commander-1', targetId: hqId('team-1'))),
+        equals('target_is_friendly'),
+      );
+      final commander = f.unit('commander-1').health;
+      expect(commander.current, equals(commander.max));
+    });
 
     test('COMBAT-34 a charge hurts every unit around it, friend or foe, and '
         'a killed unit drops its weapon (COMBAT-29)', () {
