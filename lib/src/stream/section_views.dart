@@ -42,6 +42,7 @@ final class SectionViews {
       position: location is OnField && cell != null
           ? positionOf(cell, flying: unit.flying)
           : null,
+      movingUntil: location is OnField ? _after(unit.movingUntil) : null,
       flying: unit.flying,
       weapon: unit.weapon.weapon?.id,
       private: unit.sectionId != sectionId
@@ -60,7 +61,6 @@ final class SectionViews {
               xpEarned: unit.xp.earned,
               xpUnspent: unit.xp.unspent,
               transportId: location is Carried ? location.transportId : null,
-              movingUntil: _after(unit.movingUntil),
               busyUntil: _after(unit.weapon.busyUntil),
               observingUntil: unit.observation?.isActiveAt(battle.time) ?? false
                   ? unit.observation!.endsAt

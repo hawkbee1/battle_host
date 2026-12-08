@@ -667,6 +667,28 @@ void main() {
         );
       });
 
+      test('decision 236 a unit that moves comes to the sections that see it '
+          'with the time it arrives', () {
+        final arrives = f.battle.time + const Duration(seconds: 30);
+        f.battle.change(
+          (state) => state.withUnit(
+            state.units['soldier-2']!.copyWith(
+              cell: const CellRef(24, 15),
+              movingUntil: arrives,
+            ),
+          ),
+        );
+
+        heard(const []);
+
+        final seen = holders['s-1']!.received.whereType<TickUpdate>().single;
+        expect(seen.moved.single.unitId, 'soldier-2');
+        expect(seen.moved.single.movingUntil, arrives);
+        final own = holders['s-2']!.received.whereType<TickUpdate>().single;
+        expect(own.ownUnits.single.movingUntil, arrives);
+        expect(own.ownUnits.single.private, isNotNull);
+      });
+
       test('a dropped weapon goes to the sections that see where it fell', () {
         final at = f.views.positionOf(const CellRef(22, 15));
         expect(
