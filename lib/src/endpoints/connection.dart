@@ -149,6 +149,9 @@ final class Connection implements SectionSubscriber {
           answer == null ? close(CloseCode.goingAway) : send(answer);
         case (ConnectionStage.signedIn, ResyncRequest()):
           _endpoints.resync(this);
+        case (ConnectionStage.signedIn, LogRequest(:final from)):
+          final reply = await _endpoints.log(seat!, from);
+          reply == null ? close(CloseCode.goingAway) : send(reply);
         case (ConnectionStage.signedIn, Heartbeat()):
           break;
         default:

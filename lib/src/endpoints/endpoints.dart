@@ -4,6 +4,7 @@ import 'package:battle_host/src/endpoints/request_memory.dart';
 import 'package:battle_host/src/ports/account_check.dart';
 import 'package:battle_host/src/ports/clock.dart';
 import 'package:battle_protocol/battle_protocol.dart';
+import 'package:battle_stats/battle_stats.dart' show LogLine, encodeLogLines;
 
 /// {@template endpoint_settings}
 /// The host's values for its endpoints (stack decision 3, M6 Issue 5):
@@ -16,6 +17,8 @@ final class EndpointSettings {
     this.keyCheck = const Duration(seconds: 60),
     this.queueBound = 1 << 20,
     this.maxMessage = 256 << 10,
+    this.logPage = 1000,
+    this.logCache = const Duration(seconds: 5),
   });
 
   /// A socket that sends nothing, not even a heartbeat, for this long is
@@ -36,6 +39,15 @@ final class EndpointSettings {
   /// The largest message a client may send, in bytes (characters in
   /// JSON): a move order with a long client path fits.
   final int maxMessage;
+
+  /// The most lines of a section's battle log one [LogReply] holds: a
+  /// reply stays well under [queueBound].
+  final int logPage;
+
+  /// How long a section's log, once built, answers the requests for it: a
+  /// client reading a long log page after page, or several players of a
+  /// section, build it once.
+  final Duration logCache;
 }
 
 /// {@template seat}
@@ -225,6 +237,35 @@ final class Endpoints {
       ..subscribe(seat.battleId, seat.sectionId, connection);
   }
 
+  /// The page of [seat]'s section's battle log from the line [from] on
+  /// (decision 249): what the section learned so far, cut as for its view
+  /// (decisions 234, 237), at most [EndpointSettings.logPage] lines; null
+  /// when the battle no longer runs here.
+  Future<LogReply?> log(Seat seat, int from) async {
+    if (host[seat.battleId] == null) return null;
+    final key = (seat.battleId, seat.sectionId);
+    final now = clock.now();
+    var cached = _logs[key];
+    if (cached == null || now.difference(cached.at) >= settings.logCache) {
+      cached = (
+        at: now,
+        lines: await host.sectionLog(seat.battleId, seat.sectionId),
+      );
+      _logs[key] = cached;
+    }
+    final lines = cached.lines;
+    final start = from.clamp(0, lines.length);
+    return LogReply(
+      from: start,
+      total: lines.length,
+      lines: encodeLogLines(
+        lines.sublist(start, (start + settings.logPage).clamp(0, lines.length)),
+      ),
+    );
+  }
+
+  final _logs = <(String, String), ({DateTime at, List<LogLine> lines})>{};
+
   /// Carries out [command] for [seat], as its request [requestId]: the
   /// answer, the first one again for a request already answered; null
   /// when the battle no longer runs here.
@@ -321,6 +362,9 @@ final class Endpoints {
   /// whose API key was revoked.
   Future<void> tick() async {
     final now = clock.now();
+    _logs.removeWhere(
+      (key, cached) => now.difference(cached.at) >= settings.logCache,
+    );
     for (final connection in _connections.toList()) {
       if (now.difference(connection.heardAt) >= settings.idleTimeout) {
         connection.goodbye(GoodbyeReason.idle);

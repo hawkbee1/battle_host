@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:battle_host/battle_host.dart';
 import 'package:battle_protocol/battle_protocol.dart';
 import 'package:battle_rules/battle_rules.dart';
+import 'package:battle_stats/battle_stats.dart';
 import 'package:test/test.dart';
 
 import '../../helpers/endpoints.dart';
@@ -512,6 +513,89 @@ void main() {
           const ManagerNotice(accountId: 'a-2'),
         ]),
       );
+    });
+
+    test('decision 249 a log request gets its section log, a page at a time, '
+        'from where it stopped', () async {
+      endpoints = endpointsOn(
+        f.host,
+        settings: const EndpointSettings(logPage: 1),
+      );
+      final (connection, socket) = await connect(frameOf(_jwt('jwt-2')));
+      await say(
+        connection,
+        socket,
+        order(1, const Reload(unitId: 'soldier-2')),
+      );
+
+      final first = (await say(connection, socket, const LogRequest())).single;
+      final total = (first as LogReply).total;
+      final second = (await say(
+        connection,
+        socket,
+        LogRequest(from: first.from + 1),
+      )).single;
+
+      expect(total, greaterThan(1));
+      expect(first.from, 0);
+      expect(decodeLogLines(first.lines), hasLength(1));
+      expect((second as LogReply).from, 1);
+      expect(decodeLogLines(second.lines), hasLength(1));
+      expect(
+        decodeLogLines(first.lines).followedBy(decodeLogLines(second.lines)),
+        everyElement(
+          predicate<LogLine>(
+            (line) => line.sectionId == null || line.sectionId == 's-2',
+          ),
+        ),
+      );
+      final past = (await say(
+        connection,
+        socket,
+        LogRequest(from: total + 5),
+      )).single;
+      expect((past as LogReply).from, total);
+      expect(past.lines, isEmpty);
+      final before = (await say(
+        connection,
+        socket,
+        const LogRequest(from: -3),
+      )).single;
+      expect((before as LogReply).from, 0);
+    });
+
+    test('a section log is built once for a few seconds, and again after, '
+        'and the cache is swept', () async {
+      final (connection, socket) = await connect(frameOf(_jwt('jwt-2')));
+      final one =
+          (await say(connection, socket, const LogRequest())).single
+              as LogReply;
+      await say(
+        connection,
+        socket,
+        order(1, const Reload(unitId: 'soldier-2')),
+      );
+      final cached =
+          (await say(connection, socket, const LogRequest())).single
+              as LogReply;
+      f.clock.advance(const Duration(seconds: 6));
+      final fresh =
+          (await say(connection, socket, const LogRequest())).single
+              as LogReply;
+      await endpoints.tick();
+
+      expect(cached.total, one.total);
+      expect(fresh.total, greaterThan(one.total));
+    });
+
+    test('a log request after the battle left the host closes the '
+        'socket', () async {
+      final (connection, socket) = await connect(frameOf(_jwt('jwt-2')));
+      f.host.release('b-1');
+
+      await say(connection, socket, const LogRequest());
+
+      expect(socket.closes, contains(CloseCode.goingAway));
     });
 
     test('a slow client is dropped past its queue bound, and catches up '

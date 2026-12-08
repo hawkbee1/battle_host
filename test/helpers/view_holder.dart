@@ -82,6 +82,7 @@ final class ViewHolder implements SectionSubscriber {
           CommandAccepted() ||
           CommandRefused() ||
           RelicAlert() ||
+          LogReply() ||
           Goodbye():
         break;
     }
