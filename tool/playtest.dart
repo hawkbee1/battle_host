@@ -41,9 +41,10 @@ const _map = 'saint_lo_1km';
 const _envFile = '../../apps/battle_team/env/playtest.json';
 
 /// The settings of a fast playtest battle (decisions 238, 239): a testing
-/// battle with a 1 s recovery delay.
+/// battle with a 1 s recovery delay and a 1 min section redeploy lock.
 const _fastSettings = <String, Object?>{
   'ap': {'recovery_delay_s': 1},
+  'section_redeploy_lock_s': 60,
   'test_units': true,
 };
 const _players = {
