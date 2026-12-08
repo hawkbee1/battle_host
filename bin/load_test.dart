@@ -193,13 +193,19 @@ Future<void> main(List<String> args) async {
   );
   final learned = host[first]!.learned.encode();
   final learnedWatch = Stopwatch()..start();
-  final sectionLogs = await host.sectionLogs(first);
+  final sections = host[first]!.state.sections.keys.toList();
+  final sectionLogs = [
+    for (final id in sections) await host.sectionLog(first, id),
+  ];
   learnedWatch.stop();
-  final sectionLogsGz = sectionLogs.values.fold(
+  final sectionLogsGz = sectionLogs.fold(
     0,
     (sum, lines) =>
         sum + gzip.encode(utf8.encode(encodeLogLines(lines))).length,
   );
+  final wholeLogGz = gzip
+      .encode(utf8.encode(encodeLogLines(await host.wholeLog(first))))
+      .length;
   _print(
     'bench=host_log battle=$first entries=$entries events=$events '
     'bytes_per_entry=${(raw / entries).round()} log_mb=${_mb(raw)} '
@@ -212,6 +218,7 @@ Future<void> main(List<String> args) async {
     'learned_gz_kb=${gzip.encode(learned).length ~/ 1024} '
     'section_logs=${sectionLogs.length} '
     'section_logs_gz_kb=${sectionLogsGz ~/ 1024} '
+    'whole_log_gz_kb=${wholeLogGz ~/ 1024} '
     'section_logs_ms=${learnedWatch.elapsedMilliseconds}',
   );
 

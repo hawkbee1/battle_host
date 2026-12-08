@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:battle_backend/battle_backend.dart' show sectionLogFileId;
+import 'package:battle_backend/battle_backend.dart' show battleLogFileId;
 import 'package:battle_host/battle_host.dart';
 import 'package:battle_protocol/battle_protocol.dart';
 import 'package:battle_stats/battle_stats.dart' show LogLine, decodeLogLines;
@@ -84,37 +84,37 @@ void main() {
     });
   });
 
-  group(MemorySectionLogStore, () {
-    test("keeps a section's log once", () async {
-      final store = MemorySectionLogStore();
+  group(MemoryBattleLogStore, () {
+    test("keeps a battle's whole log once", () async {
+      final store = MemoryBattleLogStore();
       const first = [LogLine(at: Duration(seconds: 1))];
 
-      await store.write('b-1', 's-1', first);
-      await store.write('b-1', 's-1', const []);
+      await store.write('b-1', first);
+      await store.write('b-1', const []);
 
-      expect(store.logOf('b-1', 's-1'), first);
-      expect(store.logOf('b-1', 's-2'), isNull);
+      expect(store.logOf('b-1'), first);
+      expect(store.logOf('b-2'), isNull);
     });
   });
 
-  group(AppwriteSectionLogStore, () {
+  group(AppwriteBattleLogStore, () {
     late FakeStorage fake;
 
     setUp(() => fake = FakeStorage());
 
-    test("writes a section's log as gzip lines under its file ID, "
+    test("writes a battle's log as gzip lines under its file ID, "
         'once', () async {
-      final store = AppwriteSectionLogStore(fake.storage);
+      final store = AppwriteBattleLogStore(fake.storage);
       const lines = [
         LogLine(at: Duration(seconds: 1), unitId: 'soldier-1'),
         LogLine(at: Duration(seconds: 2)),
       ];
 
-      await store.write('b-1', 's-1', lines);
-      await store.write('b-1', 's-1', const []);
+      await store.write('b-1', lines);
+      await store.write('b-1', const []);
 
       final data = fake
-          .files['${AppwriteIds.battleLogsBucketId}/${sectionLogFileId('b-1', 's-1')}']!;
+          .files['${AppwriteIds.battleLogsBucketId}/${battleLogFileId('b-1')}']!;
       expect(decodeLogLines(utf8.decode(gzip.decode(data))), lines);
     });
 
@@ -122,7 +122,7 @@ void main() {
       fake.failing = 500;
 
       await expectLater(
-        AppwriteSectionLogStore(fake.storage).write('b-1', 's-1', const []),
+        AppwriteBattleLogStore(fake.storage).write('b-1', const []),
         throwsA(isA<AppwriteException>()),
       );
     });

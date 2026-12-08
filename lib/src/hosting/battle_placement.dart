@@ -37,8 +37,8 @@ import 'package:hawkbee_schema/hawkbee_schema.dart';
 /// history. A host that [leave]s lets go of its battles whose
 /// log is all uploaded, so that another host takes them at once.
 ///
-/// Once a battle has ended, [report] writes each section's log of it in the
-/// [sectionLogs], cut to what the section learned (M7.18), then its result
+/// Once a battle has ended, [report] writes its whole log in the
+/// [battleLogs] (decision 249), then its result
 /// in its row (status `ended`, winner, `BattleResult`), which triggers
 /// `end_battle` (M5 Issue 18).
 /// {@endtemplate}
@@ -52,11 +52,11 @@ final class BattlePlacement {
     required this.address,
     required this.reporter,
     this.lease = const Duration(minutes: 1),
-    SectionLogStore? sectionLogs,
-  }) : sectionLogs = sectionLogs ?? MemorySectionLogStore();
+    BattleLogStore? battleLogs,
+  }) : battleLogs = battleLogs ?? MemoryBattleLogStore();
 
-  /// Where each section's log of an ended battle goes.
-  final SectionLogStore sectionLogs;
+  /// Where the whole log of an ended battle goes.
+  final BattleLogStore battleLogs;
 
   /// The tables of the Hawkbee database.
   final Rows rows;
@@ -228,7 +228,7 @@ final class BattlePlacement {
     return again != null && BattleRow.fromData(row.id, again).host == hostId;
   }
 
-  /// Writes each section's log and the result of each battle it runs that
+  /// Writes the log and the result of each battle it runs that
   /// has ended and is not reported yet; returns those battles. A battle
   /// whose logs fail to be written is reported and tried again at the next
   /// sync.
@@ -240,10 +240,7 @@ final class BattlePlacement {
       final data = await rows.get(_battles, battle.id);
       if (data == null) continue;
       try {
-        for (final MapEntry(key: sectionId, value: lines)
-            in (await host.sectionLogs(battle.id)).entries) {
-          await sectionLogs.write(battle.id, sectionId, lines);
-        }
+        await battleLogs.write(battle.id, await host.wholeLog(battle.id));
       } on Object catch (error, stackTrace) {
         await reporter.report(error, stackTrace, battleId: battle.id);
         continue;

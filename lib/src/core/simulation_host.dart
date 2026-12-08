@@ -312,25 +312,35 @@ final class SimulationHost {
     ];
   }
 
-  /// The log of each section of the battle [battleId], as its players read
-  /// it: cut to what it learned (decisions 234, 237), in lines whose player
-  /// is the section's account (M7.18).
+  /// The whole log of the battle [battleId], with every event of every
+  /// section, in lines whose player is the section's account (decision
+  /// 249): what players read once the battle has ended.
   ///
   /// Throws an [ArgumentError] for a battle that does not run.
-  Future<Map<String, List<LogLine>>> sectionLogs(String battleId) async {
+  Future<List<LogLine>> wholeLog(String battleId) async {
+    final entries = await logOf(battleId);
+    return [
+      for (final row in (BattleLog()..addAll(entries)).rows)
+        LogLine.fromRow(row),
+    ];
+  }
+
+  /// The log of [sectionId] in the battle [battleId] so far, cut to what the
+  /// section learned (decisions 234, 237), in lines whose player is the
+  /// section's account: what its players read during the battle.
+  ///
+  /// Throws an [ArgumentError] for a battle that does not run.
+  Future<List<LogLine>> sectionLog(String battleId, String sectionId) async {
     final entries = await logOf(battleId);
     final battle = _battles[battleId]!;
     _streamOf(battleId).flush();
-    return {
-      for (final sectionId in battle.state.sections.keys)
-        sectionId: [
-          for (final row in (BattleLog.section(
-            sectionId,
-            battle.learned,
-          )..addAll(entries)).rows)
-            LogLine.fromRow(row),
-        ],
-    };
+    return [
+      for (final row in (BattleLog.section(
+        sectionId,
+        battle.learned,
+      )..addAll(entries)).rows)
+        LogLine.fromRow(row),
+    ];
   }
 
   /// Takes a snapshot of the battle [battleId] now: before a planned stop,

@@ -144,7 +144,7 @@ void main() {
     Rows rows,
     SimulationHost host, {
     String hostId = 'host-1',
-    SectionLogStore? sectionLogs,
+    BattleLogStore? battleLogs,
   }) => BattlePlacement(
     rows: rows,
     host: host,
@@ -152,7 +152,7 @@ void main() {
     mapIds: const {'valley'},
     address: 'http://$hostId:8080',
     reporter: reporter,
-    sectionLogs: sectionLogs,
+    battleLogs: battleLogs,
   );
 
   Future<HostRow?> hostRow(Rows rows, String hostId) async =>
@@ -383,12 +383,12 @@ void main() {
       expect(result.sections['s-2']!.units.single.weapon, isNull);
     });
 
-    test("M7.18 writes each section's log of an ended battle before its "
+    test("decision 249 writes an ended battle's whole log before its "
         'result, and tries again when it fails', () async {
       final rows = await warRows();
       final host = hostOn();
       final logs = _FailingOnceLogs();
-      final placement = placementOf(rows, host, sectionLogs: logs);
+      final placement = placementOf(rows, host, battleLogs: logs);
       await placement.sync();
       host['b-1']!.change(
         (state) => state.withVictory(
@@ -404,11 +404,10 @@ void main() {
       expect((await battleRow(rows)).status, BattleStatus.running);
       expect(reporter.reports.last.$2, 'b-1');
       expect(await placement.report(), ['b-1']);
-      expect(logs.inner.logOf('b-1', 's-1'), isNotEmpty);
-      expect(logs.inner.logOf('b-1', 's-2'), isNotEmpty);
+      expect(logs.inner.logOf('b-1'), isNotEmpty);
       expect(
-        logs.inner.logOf('b-1', 's-1')!.map((line) => line.player).toSet(),
-        {'a-1', null},
+        logs.inner.logOf('b-1')!.map((line) => line.player).toSet(),
+        containsAll({'a-1', null}),
       );
     });
 
@@ -886,17 +885,17 @@ final class _Silent implements SectionSubscriber {
   void send(HostMessage message) {}
 }
 
-/// Section logs whose first write fails.
-final class _FailingOnceLogs implements SectionLogStore {
-  final inner = MemorySectionLogStore();
+/// Battle logs whose first write fails.
+final class _FailingOnceLogs implements BattleLogStore {
+  final inner = MemoryBattleLogStore();
   var _failed = false;
 
   @override
-  Future<void> write(String battleId, String sectionId, List<LogLine> lines) {
+  Future<void> write(String battleId, List<LogLine> lines) {
     if (!_failed) {
       _failed = true;
       throw StateError('storage down');
     }
-    return inner.write(battleId, sectionId, lines);
+    return inner.write(battleId, lines);
   }
 }

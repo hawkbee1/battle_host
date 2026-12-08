@@ -80,33 +80,29 @@ final class MemoryLogSink implements LogSink {
   }
 }
 
-/// Where each section's log of an ended battle is kept for its players (a
-/// port, M7.18): cut to what it learned (decisions 234, 237).
-abstract interface class SectionLogStore {
-  /// Keeps [lines], the log of [sectionId] in the battle [battleId].
-  /// Writing it again changes nothing.
-  Future<void> write(String battleId, String sectionId, List<LogLine> lines);
+/// Where the whole log of an ended battle is kept for its players (a port,
+/// decision 249).
+abstract interface class BattleLogStore {
+  /// Keeps [lines], the whole log of the battle [battleId]. Writing it again
+  /// changes nothing.
+  Future<void> write(String battleId, List<LogLine> lines);
 }
 
-/// {@template memory_section_log_store}
-/// Section logs kept in memory: for tests and simulated runs.
+/// {@template memory_battle_log_store}
+/// Battle logs kept in memory: for tests and simulated runs.
 /// {@endtemplate}
-final class MemorySectionLogStore implements SectionLogStore {
-  /// {@macro memory_section_log_store}
+final class MemoryBattleLogStore implements BattleLogStore {
+  /// {@macro memory_battle_log_store}
   new();
 
-  final _logs = <(String, String), List<LogLine>>{};
+  final _logs = <String, List<LogLine>>{};
 
-  /// The log of [sectionId] in [battleId]; null when none is kept.
-  List<LogLine>? logOf(String battleId, String sectionId) =>
-      _logs[(battleId, sectionId)];
+  /// The whole log of [battleId]; null when none is kept.
+  List<LogLine>? logOf(String battleId) => _logs[battleId];
 
   @override
-  Future<void> write(
-    String battleId,
-    String sectionId,
-    List<LogLine> lines,
-  ) async => _logs[(battleId, sectionId)] ??= List.unmodifiable(lines);
+  Future<void> write(String battleId, List<LogLine> lines) async =>
+      _logs[battleId] ??= List.unmodifiable(lines);
 }
 
 /// Throws an [ArgumentError] for a [batch] with no entry: every batch

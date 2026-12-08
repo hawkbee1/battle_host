@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:battle_backend/battle_backend.dart' show sectionLogFileId;
+import 'package:battle_backend/battle_backend.dart' show battleLogFileId;
 import 'package:battle_host/src/adapters/counts.dart';
 import 'package:battle_host/src/ports/log_sink.dart';
 import 'package:battle_host/src/ports/snapshot_store.dart';
@@ -88,16 +88,15 @@ final class AppwriteLogSink implements LogSink {
   }
 }
 
-/// {@template appwrite_section_log_store}
-/// Each section's log of an ended battle in Appwrite Storage (Adapter,
-/// M7.18): one file per section in [bucketId], named by
-/// `sectionLogFileId`, its lines one JSON object a line, compressed with
-/// gzip. Players never read the bucket: the `bt_battle_log` function reads
-/// a player's own section's file for it. A file written again finds itself
-/// there and is left.
+/// {@template appwrite_battle_log_store}
+/// The whole log of an ended battle in Appwrite Storage (Adapter, decision
+/// 249): one file in [bucketId], named by `battleLogFileId`, its lines one
+/// JSON object a line, compressed with gzip. Players never read the bucket:
+/// the `bt_battle_log` function reads the file for them. A file written
+/// again finds itself there and is left.
 /// {@endtemplate}
-final class AppwriteSectionLogStore implements SectionLogStore {
-  /// {@macro appwrite_section_log_store}
+final class AppwriteBattleLogStore implements BattleLogStore {
+  /// {@macro appwrite_battle_log_store}
   new(this.storage, {this.bucketId = AppwriteIds.battleLogsBucketId});
 
   /// The Storage service of a server client.
@@ -107,12 +106,8 @@ final class AppwriteSectionLogStore implements SectionLogStore {
   final String bucketId;
 
   @override
-  Future<void> write(
-    String battleId,
-    String sectionId,
-    List<LogLine> lines,
-  ) async {
-    final id = sectionLogFileId(battleId, sectionId);
+  Future<void> write(String battleId, List<LogLine> lines) async {
+    final id = battleLogFileId(battleId);
     try {
       await storage.createFile(
         bucketId: bucketId,

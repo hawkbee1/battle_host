@@ -28,6 +28,15 @@ Set<String> _named(LogLine line) => {
   for (final result in line.results) ?result.subject,
 };
 
+/// The log of each section of [battleId] so far.
+Future<Map<String, List<LogLine>>> _sectionLogs(
+  SimulationHost host,
+  String battleId,
+) async => {
+  for (final id in host[battleId]!.state.sections.keys)
+    id: await host.sectionLog(battleId, id),
+};
+
 /// Checks that no section's log names a unit the section never knew.
 Future<Map<String, List<LogLine>>> _expectNothingUnseen(
   SimulationHost host,
@@ -35,7 +44,7 @@ Future<Map<String, List<LogLine>>> _expectNothingUnseen(
   Map<String, _Seen> seen,
   Set<String> everyUnit,
 ) async {
-  final logs = await host.sectionLogs(battleId);
+  final logs = await _sectionLogs(host, battleId);
   for (final MapEntry(key: section, value: lines) in logs.entries) {
     final unseen = everyUnit.difference(seen[section]!.units);
     final named = {for (final line in lines) ..._named(line)};
@@ -160,11 +169,24 @@ void main() {
         isNotEmpty,
       );
 
+      // decision 249: the whole log holds what no section saw, shooters too.
+      final whole = await f.host.wholeLog('f-1');
+      expect(whole.expand(_named), contains('soldier-4'));
+      expect(logs['s-1']!.expand(_named), isNot(contains('soldier-4')));
+      expect(
+        whole.expand((line) => line.results).map((result) => result.kind),
+        isNot(anyOf(contains('hit_by_unseen'), contains('fired_unknown'))),
+      );
+      expect(
+        whole.where((line) => line.sectionId == 's-2' && line.action != null),
+        isNotEmpty,
+      );
+
       // A restart: the recovered battle keeps what each section learned.
       final again = f.hostOn(f.wal, f.logs, f.snapshots);
       f.host.release('f-1');
       await again.recover('f-1');
-      expect(await again.sectionLogs('f-1'), logs);
+      expect(await _sectionLogs(again, 'f-1'), logs);
     });
   });
 }
