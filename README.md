@@ -79,14 +79,15 @@ files (any linux/amd64 host):
 
 ```sh
 # in the hawkbee checkout
-docker/prepare.sh saint_lo saint_lo_1km arlay charezier la_trinite vescles vieux
+docker/prepare.sh saint_lo saint_lo_1km mesnil_au_grain arlay charezier la_trinite vescles vieux
 docker build -f docker/Dockerfile -t battle_host build/docker
 APPWRITE_API_KEY=<key> docker compose -f docker/compose.yaml up -d
 ```
 
 `docker/compose.yaml` runs two containers on the local Appwrite's network (`hermes-net`,
 endpoint `http://appwrite-traefik/v1`), each on port 8080: `host-saint-lo` for `saint_lo`
-and its 1 km playtest slice `saint_lo_1km`, published as 8081, and `host-3x2` for the
+its 1 km playtest slice `saint_lo_1km` and the 500 m map `mesnil_au_grain`, published as
+8081, and `host-3x2` for the
 five 3 × 2 km maps (`arlay`, `charezier`, `la_trinite`, `vescles`, `vieux`), published as
 8083. Every map a container serves must be in the image; keep each container's `/data`
 volume. Its comments say how to reach the containers from the LAN and how to start a spare

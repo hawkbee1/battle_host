@@ -3,9 +3,10 @@
 # battles of its maps (`bt_battles.host` = its hostname) and runs them, and
 # writes where clients reach it in `bt_hosts` (M6 Issue 6). host-saint-lo
 # serves the full map saint_lo and its 1 km slice saint_lo_1km, the map of the
-# playtest (docs/battle_team/playtest.md); host-3x2 the five 3 × 2 km maps of
+# playtest (docs/battle_team/playtest.md), and the 500 m map mesnil_au_grain;
+# host-3x2 the five 3 × 2 km maps of
 # battle_map (maps/README.md). Every map served must be in the image:
-#   docker/prepare.sh saint_lo saint_lo_1km arlay charezier la_trinite vescles vieux
+#   docker/prepare.sh saint_lo saint_lo_1km mesnil_au_grain arlay charezier la_trinite vescles vieux
 # then `docker build`; a host started on an image without one of its maps
 # does not start.
 #
@@ -54,6 +55,8 @@ services:
       - saint_lo
       - --map
       - saint_lo_1km
+      - --map
+      - mesnil_au_grain
       - --public-address
       - ${HOST_SAINT_LO_ADDRESS:-http://host-saint-lo:8080}
     ports:
@@ -70,6 +73,8 @@ services:
       - saint_lo
       - --map
       - saint_lo_1km
+      - --map
+      - mesnil_au_grain
       - --public-address
       - ${HOST_SAINT_LO_B_ADDRESS:-http://host-saint-lo-b:8080}
     ports:
