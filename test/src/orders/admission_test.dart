@@ -68,14 +68,18 @@ void main() {
       },
     );
 
-    test('SOC-30 the newcomer logs in (HQ-07) and buys units with its '
-        'starting money', () {
+    test('SOC-30 decision 250 the newcomer logs in (HQ-07), deploys its '
+        'commander, and buys units with its starting money', () {
       admit(_newcomer);
 
       final login = admit(const EnterBattle());
+      final early = admit(const BuyUnit(unitType: 'soldier'));
+      final deployed = admit(const Deploy(unitId: 's-3-commander'));
       final bought = admit(const BuyUnit(unitType: 'soldier'));
 
       expect(login.refusal, isNull);
+      expect(early.refusal?.code, equals('commander_not_deployed'));
+      expect(deployed.refusal, isNull);
       expect(bought.refusal, isNull);
       expect(f.battle.state.sections['s-3']!.money, lessThan(500));
       expect(

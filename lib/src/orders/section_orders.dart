@@ -103,6 +103,15 @@ final class SectionOrders {
     return nearest;
   }
 
+  /// Whether [section]'s commander is on the field, deployed or carried: no
+  /// unit of it deploys and nothing is bought otherwise (decision 250).
+  bool commanderOnField(SectionState section) => _state.units.values.any(
+    (unit) =>
+        unit.sectionId == section.id &&
+        unit.type.category == commanderCategory &&
+        unit.onField,
+  );
+
   /// Whether [section] has room for one more unit on the field: its units
   /// that count toward its cap, on the field and owned (UNIT-39, UNIT-40).
   bool hasRoom(SectionState section) {
@@ -185,6 +194,8 @@ final class SectionOrders {
       now: _now,
       nearestEnemyM: _nearestEnemyM(section),
       lockedUntil: section.lockedUntil,
+      commanderOnField: commanderOnField(section),
+      isCommander: unit.type.category == commanderCategory,
     );
     return switch (result) {
       DeployRefused(reason: DeployRefusal.notEnoughAp) => const PlanRefused(
@@ -231,6 +242,7 @@ final class SectionOrders {
       hasRoom: hasRoom(section),
       locked: _storage.isLocked(lockedUntil: section.lockedUntil, now: _now),
       arrivalBlocked: _storage.blocks(_nearestEnemyM(section)),
+      commanderOnField: commanderOnField(section),
       guildChief: section.guildChief,
       guildHasCamp:
           guild != null &&

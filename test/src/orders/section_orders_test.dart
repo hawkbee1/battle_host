@@ -248,12 +248,20 @@ void main() {
         ]),
       );
       expect(
-        refusalOf(const Deploy(unitId: 'soldier-3'), section: 's-2'),
+        refusalOf(const Deploy(unitId: 'commander-2'), section: 's-2'),
         equals('section_locked'),
+      );
+      expect(
+        refusalOf(const Deploy(unitId: 'soldier-3'), section: 's-2'),
+        equals('commander_not_deployed'),
       );
 
       f.wait(until);
       expect(section('s-2').lockedUntil, isNull);
+      expect(
+        eventsOf(const Deploy(unitId: 'commander-2'), section: 's-2').single,
+        isA<UnitDeployed>(),
+      );
       expect(
         eventsOf(const Deploy(unitId: 'soldier-3'), section: 's-2').single,
         isA<UnitDeployed>(),
@@ -354,6 +362,17 @@ void main() {
       place('soldier-2', const CellRef(6, 2));
       expect(
         refusalOf(const Deploy(unitId: 'soldier-1')),
+        equals('commander_not_deployed'),
+      );
+      f.changeUnit(
+        'commander-1',
+        (unit) => unit.copyWith(
+          location: const Deployed(),
+          cell: const CellRef(6, 3),
+        ),
+      );
+      expect(
+        refusalOf(const Deploy(unitId: 'soldier-1')),
         equals('not_enough_ap'),
       );
     });
@@ -394,6 +413,23 @@ void main() {
       expect(refusalOf(const BuyUnit(unitType: 'soldier')), 'not_enough_money');
       expect(refusalOf(const BuyUnit(unitType: 'commander')), 'not_for_sale');
       expect(refusalOf(const BuyUnit(unitType: 'dragon')), 'unknown_type');
+    });
+
+    test('decision 250 nothing is bought while the commander is stored', () {
+      rebuild('s-1', xp: 1000000000);
+      stored('commander-1');
+
+      expect(
+        refusalOf(const BuyUnit(unitType: 'soldier')),
+        'commander_not_deployed',
+      );
+      expect(section('s-1').money, equals(1000));
+
+      eventsOf(const Deploy(unitId: 'commander-1'));
+      expect(
+        eventsOf(const BuyUnit(unitType: 'soldier')).first,
+        isA<UnitPurchased>(),
+      );
     });
 
     test('ECO-04 COMBAT-27 M7.7 everything on the roster is a purchase the '
