@@ -68,6 +68,16 @@ void main() {
       },
     );
 
+    test("decision 210 a new section's commander arrives with a full pool, "
+        'and keeps it when he deploys (HQ-33, decision 257)', () {
+      admit(_newcomer);
+      final max = f.unit('s-3-commander').pool.max;
+
+      expect(f.unit('s-3-commander').pool.apAt(f.battle.time), max);
+      expect(admit(const Deploy(unitId: 's-3-commander')).refusal, isNull);
+      expect(f.unit('s-3-commander').pool.apAt(f.battle.time), max);
+    });
+
     test('SOC-30 decision 250 the newcomer logs in (HQ-07), deploys its '
         'commander, and buys units with its starting money', () {
       admit(_newcomer);

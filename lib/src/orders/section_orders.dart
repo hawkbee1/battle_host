@@ -245,6 +245,25 @@ final class SectionOrders {
     seq,
   );
 
+  /// A bought unit's AP: `purchase.arrival_ap`, at most its `ap_max`; the
+  /// test unit's, full (ECO-07, UNIT-44, decision 256).
+  ApPool _arrivalPool(UnitType type) {
+    final recoveryDelayS = battle.settings.ap.recoveryDelayS;
+    if (type.id == testUnitId) {
+      return ApPool.full(
+        max: type.stats.apMax,
+        recoveryDelayS: recoveryDelayS,
+        at: _now,
+      );
+    }
+    return ApPool.arriving(
+      max: type.stats.apMax,
+      recoveryDelayS: recoveryDelayS,
+      ap: battle.settings.purchase.arrivalAp,
+      at: _now,
+    );
+  }
+
   OrderPlan _buy(SectionState section, UnitType type, int seq) {
     final guild = section.guildId;
     final result = _money.buyUnit(
@@ -277,11 +296,7 @@ final class SectionOrders {
             tree: SkillTree(),
             xp: const UnitXp(),
             location: const Deployed(),
-            pool: ApPool.full(
-              max: type.stats.apMax,
-              recoveryDelayS: battle.settings.ap.recoveryDelayS,
-              at: _now,
-            ),
+            pool: _arrivalPool(type),
             health: Health.full(type.stats.hp),
             morale: battle.definitions.combat.morale.base,
             weapon: WeaponState.forNewUnit(type, battle.definitions.combat),

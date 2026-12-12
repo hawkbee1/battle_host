@@ -188,6 +188,31 @@ void main() {
       );
     });
 
+    test('HQ-33 the commander deploys for no AP, with 0 AP', () {
+      stored('commander-1');
+      f.drain('commander-1');
+
+      expect(
+        eventsOf(const Deploy(unitId: 'commander-1')).single,
+        isA<UnitDeployed>(),
+      );
+      expect(f.unit('commander-1').location, isA<Deployed>());
+      expect(f.unit('commander-1').pool.apAt(f.battle.time), 0);
+    });
+
+    test('HQ-33 a soldier with 9 AP is refused a deployment', () {
+      f.changeUnit(
+        'soldier-4',
+        (unit) => unit.copyWith(pool: unit.pool.withValue(9, f.battle.time)),
+      );
+
+      expect(
+        refusalOf(const Deploy(unitId: 'soldier-4')),
+        equals('not_enough_ap'),
+      );
+      expect(f.unit('soldier-4').location, isA<Stored>());
+    });
+
     test('HQ-34 COMBAT-06 a stored unit without AP is refused, and deploys '
         'once they come back', () {
       f.drain('soldier-4');
@@ -560,6 +585,28 @@ void main() {
       );
     });
 
+    test('ECO-07 a bought unit arrives with 10 AP', () {
+      rebuild('s-1', xp: 1000000000);
+      final seq = f.entries.length + 1;
+
+      eventsOf(const BuyUnit(unitType: 'soldier'));
+
+      final pool = f.unit('unit-$seq').pool;
+      expect(pool.apAt(f.battle.time), 10);
+      expect(pool.max, 30);
+    });
+
+    test("COMBAT-02 a bought unit recovers from 10 AP at the battle's "
+        'rate', () {
+      rebuild('s-1', xp: 1000000000);
+      final seq = f.entries.length + 1;
+
+      eventsOf(const BuyUnit(unitType: 'soldier'));
+      f.wait(const Duration(hours: 5));
+
+      expect(f.unit('unit-$seq').pool.apAt(f.battle.time), 15);
+    });
+
     test('ECO-04 a purchase is refused without room, money, for a commander '
         'or an unknown type', () {
       expect(refusalOf(const BuyUnit(unitType: 'soldier')), 'no_room');
@@ -619,8 +666,8 @@ void main() {
       expect(f.battle.state.units, hasLength(units));
     });
 
-    test('UNIT-44 buying test_unit is accepted with test_units, for nothing: '
-        'the unit holds 10,000 AP', () {
+    test('UNIT-44 a bought test unit arrives with all its AP: accepted with '
+        'test_units, for nothing, it holds 10,000 AP', () {
       f = OrdersFixture(settings: planData.settingsWith({'test_units': true}));
       rebuild('s-1', xp: 1000000000);
       final seq = f.entries.length + 1;
