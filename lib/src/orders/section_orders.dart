@@ -115,16 +115,26 @@ final class SectionOrders {
   /// Whether [section] has room for one more unit on the field: its units
   /// that count toward its cap, on the field and owned (UNIT-39, UNIT-40).
   bool hasRoom(SectionState section) {
-    final own = [
-      for (final unit in _state.units.values)
-        if (unit.sectionId == section.id && unit.type.countsInSectionCap) unit,
-    ];
+    final own = _counted(section);
     return _levels.hasRoom(
       level: _levels.levelFor(section.xp),
       active: own.where((unit) => unit.onField).length,
       owned: own.length,
     );
   }
+
+  /// Whether [section] has room on the field for one more unit under its
+  /// cap: a stored unit deploys only then (UNIT-39, decision 252).
+  bool hasRoomOnField(SectionState section) => _levels.hasRoomOnField(
+    level: _levels.levelFor(section.xp),
+    active: _counted(section).where((unit) => unit.onField).length,
+  );
+
+  /// [section]'s units that count toward its cap (UNIT-39, UNIT-40).
+  List<UnitState> _counted(SectionState section) => [
+    for (final unit in _state.units.values)
+      if (unit.sectionId == section.id && unit.type.countsInSectionCap) unit,
+  ];
 
   // Storage (HQ-31, HQ-32, HQ-49).
 
@@ -195,6 +205,7 @@ final class SectionOrders {
       nearestEnemyM: _nearestEnemyM(section),
       lockedUntil: section.lockedUntil,
       commanderOnField: commanderOnField(section),
+      hasRoom: !unit.type.countsInSectionCap || hasRoomOnField(section),
       isCommander: unit.type.category == commanderCategory,
     );
     return switch (result) {

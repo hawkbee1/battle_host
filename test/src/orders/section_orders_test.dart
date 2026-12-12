@@ -163,6 +163,9 @@ void main() {
   });
 
   group('deployment', () {
+    // A section level whose cap leaves room for all of `s-1`.
+    setUp(() => rebuild('s-1', xp: 1000000000));
+
     test('HQ-33 a stored unit deploys next to its portal for 10 AP', () {
       final events = eventsOf(const Deploy(unitId: 'soldier-4'));
 
@@ -209,7 +212,7 @@ void main() {
 
     test('HQ-27 HQ-39 a guild with its camp on the field uses the camp, '
         'with no fallback to the HQ', () {
-      rebuild('s-1', guildId: 'g-1', guildChief: true);
+      rebuild('s-1', xp: 1000000000, guildId: 'g-1', guildChief: true);
       f.changeUnit(
         'camp-1',
         (unit) => unit.copyWith(
@@ -228,6 +231,90 @@ void main() {
         refusalOf(const Deploy(unitId: 'soldier-4')),
         equals('blocked_by_enemy'),
       );
+    });
+  });
+
+  group('the section cap (UNIT-39, decision 252)', () {
+    /// Leaves `commander-1`, `soldier-1`, `truck-1`, `helicopter-1` and
+    /// `jeep-1` on the field: 5, the cap of a section at level 1.
+    void atCap() => [
+      'medic-1',
+      'engineer-1',
+      'scout-1',
+      'mortar-1',
+      'radio-1',
+    ].forEach(stored);
+
+    test('UNIT-39 a section at its cap is refused a deployment', () {
+      atCap();
+      final before = f.unit('soldier-4');
+
+      expect(refusalOf(const Deploy(unitId: 'soldier-4')), 'no_room');
+      expect(f.unit('soldier-4'), equals(before));
+
+      stored('jeep-1');
+      expect(
+        eventsOf(const Deploy(unitId: 'soldier-4')).single,
+        isA<UnitDeployed>(),
+      );
+      expect(refusalOf(const Deploy(unitId: 'soldier-5')), 'no_room');
+    });
+
+    test('UNIT-39 the commander deploys whatever the count', () {
+      atCap();
+      stored('commander-1');
+      f.changeUnit(
+        'soldier-4',
+        (unit) => unit.copyWith(
+          location: const Deployed(),
+          cell: const CellRef(1, 1),
+        ),
+      );
+
+      expect(
+        eventsOf(const Deploy(unitId: 'commander-1')).single,
+        isA<UnitDeployed>(),
+      );
+    });
+
+    test('UNIT-39 the camp, outside the cap, deploys whatever the count', () {
+      atCap();
+      rebuild('s-1', guildId: 'g-1', guildChief: true);
+      expect(
+        eventsOf(const Deploy(unitId: 'camp-1')).single,
+        isA<UnitDeployed>(),
+      );
+    });
+
+    test("UNIT-39 after the commander's death, the section comes back up to "
+        'its cap', () {
+      f.changeUnit(
+        'commander-1',
+        (unit) =>
+            unit.copyWith(health: Health(current: 1, max: unit.health.max)),
+      );
+      armWithCharge('soldier-2');
+      place('soldier-2', const CellRef(0, 2));
+      eventsOf(
+        FireAtPosition(
+          unitId: 'soldier-2',
+          target: centreOf(f.battle, const CellRef(0, 2)),
+        ),
+        section: 's-2',
+      );
+      place('soldier-2', const CellRef(10, 2));
+      f.wait(const Duration(days: 1));
+
+      expect(
+        refusalOf(const Deploy(unitId: 'soldier-1')),
+        'commander_not_deployed',
+      );
+      eventsOf(const Deploy(unitId: 'commander-1'));
+      for (final id in ['soldier-1', 'medic-1', 'engineer-1', 'scout-1']) {
+        expect(eventsOf(Deploy(unitId: id)).single, isA<UnitDeployed>());
+      }
+      expect(refusalOf(const Deploy(unitId: 'mortar-1')), 'no_room');
+      expect(f.unit('mortar-1').location, isA<Stored>());
     });
   });
 

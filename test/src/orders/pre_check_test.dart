@@ -1,5 +1,6 @@
 import 'package:battle_client/battle_client.dart';
 import 'package:battle_host/battle_host.dart';
+import 'package:battle_pathfinding/battle_pathfinding.dart';
 import 'package:battle_protocol/battle_protocol.dart';
 import 'package:battle_rules/battle_rules.dart';
 import 'package:test/test.dart';
@@ -114,5 +115,81 @@ void main() {
         );
       });
     }
+
+    group('UNIT-39 decision 252 a deployment needs room under the cap', () {
+      /// `s-1` at level 1 (cap 5) with [field] units on the field, the
+      /// commander among them, and the rest stored.
+      OrdersFixture withField(int field) {
+        final f = OrdersFixture();
+        final own = [
+          for (final unit in f.battle.state.units.values)
+            if (unit.sectionId == 's-1' && unit.type.countsInSectionCap)
+              unit.id,
+        ]..remove('commander-1');
+        for (final (i, id) in own.indexed) {
+          f.changeUnit(
+            id,
+            (unit) => i < field - 1
+                ? unit.copyWith(location: const Deployed(), cell: CellRef(i, 4))
+                : unit.copyWith(location: const Stored(), clearCell: true),
+          );
+        }
+        return f;
+      }
+
+      void deployAgrees(OrdersFixture f, String unitId) {
+        final views = SectionViews(f.battle);
+        final owned = [
+          for (final unit in f.battle.state.units.values)
+            if (unit.sectionId == 's-1') views.unit(unit, 's-1'),
+        ];
+        final check = _check.deploy(
+          unit: views.unit(f.unit(unitId), 's-1'),
+          portal: views.positionOf(const CellRef(0, 0)),
+          seen: [
+            for (final unit in f.battle.state.units.values)
+              if (unit.sectionId == 's-2') views.unit(unit, 's-1'),
+          ],
+          time: f.battle.time,
+          section: views.section('s-1'),
+          owned: owned,
+        );
+        _agree(check, f.send(Deploy(unitId: unitId)));
+      }
+
+      for (final (field, refused) in [(4, false), (5, true), (6, true)]) {
+        test('UNIT-39 with $field units on the field', () {
+          final f = withField(field);
+          final views = SectionViews(f.battle);
+          expect(
+            _check.deploy(
+              unit: views.unit(f.unit('soldier-4'), 's-1'),
+              portal: null,
+              seen: const [],
+              time: f.battle.time,
+              section: views.section('s-1'),
+              owned: [
+                for (final unit in f.battle.state.units.values)
+                  if (unit.sectionId == 's-1') views.unit(unit, 's-1'),
+              ],
+            ),
+            refused
+                ? const PreCheckRefused(PreCheckRefusal.noRoom)
+                : const PreCheckPassed(),
+          );
+          deployAgrees(f, 'soldier-4');
+        });
+      }
+
+      test('UNIT-39 the commander alone deploys', () {
+        final f = withField(1)
+          ..changeUnit(
+            'commander-1',
+            (unit) => unit.copyWith(location: const Stored(), clearCell: true),
+          );
+        deployAgrees(f, 'commander-1');
+        expect(f.unit('commander-1').location, isA<Deployed>());
+      });
+    });
   });
 }
