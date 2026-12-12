@@ -480,11 +480,11 @@ final class SectionOrders {
 
   // The commander's death (UNIT-28, UNIT-29, ECO-13).
 
-  /// [commander] killed now: he resurrects in storage with his losses, and
-  /// his section's units on the field are stored with theirs; other
-  /// sections' units his transports carry are set down (decision 206). The
-  /// section's money gets its floor (ECO-13). There is no lock
-  /// (decision 125).
+  /// [commander] killed now: he resurrects in storage with his losses and
+  /// his type's default weapon, loaded (decision 253), and his section's
+  /// units on the field are stored with theirs; other sections' units his
+  /// transports carry are set down (decision 206). The section's money gets
+  /// its floor (ECO-13). There is no lock (decision 125).
   List<BattleEvent> commanderDied(UnitState commander) {
     final back = _storage.resurrect(
       commander: commander.type,
@@ -500,7 +500,10 @@ final class SectionOrders {
         morale: back.condition.morale,
         health: back.health,
         xp: back.xp,
-        weapon: const WeaponState.unarmed(),
+        weapon: WeaponState.forNewUnit(
+          commander.type,
+          battle.definitions.combat,
+        ),
       ),
     );
     final section = commander.sectionId;

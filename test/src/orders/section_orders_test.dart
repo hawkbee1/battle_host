@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 
 import '../../helpers/fixtures.dart';
 import '../../helpers/orders.dart';
+import '../../helpers/view_holder.dart';
 
 void main() {
   late OrdersFixture f;
@@ -462,6 +463,72 @@ void main() {
         refusalOf(const Deploy(unitId: 'soldier-1')),
         equals('not_enough_ap'),
       );
+    });
+  });
+
+  group("decision 253: the resurrected commander's weapon", () {
+    final rifle = planData.combat.weaponTypes['rifle']!;
+    final machineGun = planData.combat.weaponTypes['machine_gun']!;
+    late CellRef diedAt;
+
+    /// Gives the commander a half-empty machine gun, then kills him with
+    /// a charge on his cell.
+    List<BattleEvent> killCommander() {
+      f.changeUnit(
+        'commander-1',
+        (unit) => unit.copyWith(
+          health: Health(current: 1, max: unit.health.max),
+          weapon: WeaponState(
+            weapon: machineGun,
+            rounds: 3,
+            loaded: true,
+            busyUntil: Duration.zero,
+            nextShotAt: Duration.zero,
+          ),
+        ),
+      );
+      diedAt = f.unit('commander-1').cell!;
+      armWithCharge('soldier-2');
+      place('soldier-2', diedAt);
+      return eventsOf(
+        FireAtPosition(unitId: 'soldier-2', target: centreOf(f.battle, diedAt)),
+        section: 's-2',
+      );
+    }
+
+    test('UNIT-28 a resurrected commander has his default weapon, loaded', () {
+      killCommander();
+
+      final commander = f.unit('commander-1');
+      expect(commander.location, isA<Stored>());
+      expect(commander.weapon.weapon, same(rifle));
+      expect(commander.weapon.rounds, equals(rifle.magazineCapacity));
+      expect(commander.weapon.loaded, isTrue);
+    });
+
+    test("COMBAT-29 a killed commander's weapon lies where he died", () {
+      final events = killCommander();
+
+      final dropped = events.whereType<WeaponDropped>().single;
+      expect(dropped.weapon, equals('machine_gun'));
+      expect(dropped.at, equals(centreOf(f.battle, diedAt)));
+      final lying = f.battle.state.dropped[dropped.droppedId]!;
+      expect(lying.cell, equals(diedAt));
+      expect(lying.dropped.weapon, same(machineGun));
+    });
+
+    test("UNIT-28 the resurrected commander's weapon reaches his section's "
+        'private view', () {
+      final holder = ViewHolder();
+      f.host.subscribe('b-1', 's-1', holder);
+
+      killCommander();
+      f.wait(const Duration(seconds: 1));
+
+      final view = holder.units['commander-1']!;
+      expect(view.weapon, equals('rifle'));
+      expect(view.private!.place, UnitPlace.stored);
+      expect(view.private!.rounds, equals(rifle.magazineCapacity));
     });
   });
 
