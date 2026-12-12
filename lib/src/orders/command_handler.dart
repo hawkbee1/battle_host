@@ -947,7 +947,7 @@ final class CommandHandler {
       now: _now,
     );
     if (result case ActionRefused(:final reason)) return _refusedFor(reason);
-    final CaptureContributed(:at, :pool, pot: filled) =
+    final CaptureContributed(:at, :pool, pot: filled, :captured) =
         result as CaptureContributed;
     return planAt(at, _now, () {
       _put(unit.copyWith(pool: pool));
@@ -955,12 +955,10 @@ final class CommandHandler {
         (state) => state.withRelic(relic.withPots(capturePot: filled)),
       );
       return [
-        AddedToCapture(
-          unitId: unit.id,
-          relicId: relicId,
-          potAp: filled.ap,
-          capturedAt: _capture.capturedAt(filled),
-        ),
+        AddedToCapture(unitId: unit.id, relicId: relicId, potAp: filled.ap),
+        // Decision 251: the contribution that fills the pot captures the
+        // relic in the same tick.
+        if (captured) ...relics.capture(relicId),
       ];
     });
   }

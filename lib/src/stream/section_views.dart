@@ -118,7 +118,6 @@ final class SectionViews {
       final pot? when pot.isUnderWay && pot.team == team => CaptureView(
         ap: pot.ap,
         potAp: battle.settings.capture.potAp,
-        capturedAt: CaptureRules(battle.settings.capture).capturedAt(pot),
       ),
       _ => null,
     };

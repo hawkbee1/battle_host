@@ -61,18 +61,6 @@ final class RecallEnds extends BattleTimer {
   final String unitId;
 }
 
-/// {@template capture_ends}
-/// The 30-minute capture of [relicId] ends, unless it was lost since
-/// (RELIC-05, RELIC-08).
-/// {@endtemplate}
-final class CaptureEnds extends BattleTimer {
-  /// {@macro capture_ends}
-  const new(this.relicId);
-
-  /// The relic.
-  final String relicId;
-}
-
 /// {@template relic_arrives}
 /// The push of [relicId] reaches where it stops (RELIC-24).
 /// {@endtemplate}
@@ -612,10 +600,6 @@ final class Battle {
       RecallEnds(:final unitId) => (
         null,
         orders.react(before, orders.sections.finishRecall(unitId)),
-      ),
-      CaptureEnds(:final relicId) => (
-        null,
-        orders.react(before, orders.relics.finishCapture(relicId)),
       ),
       RelicArrives(:final relicId) => (
         null,

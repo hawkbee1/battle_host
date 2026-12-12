@@ -12,16 +12,17 @@ import 'package:battle_rules/battle_rules.dart';
 
 /// {@template relics}
 /// Relics and the end of a battle (M5 Issue 13): pushes along their path
-/// with crushing and falls (RELIC-22, RELIC-24, RELIC-25), capture timers
-/// and captures lost (RELIC-05, RELIC-08), owner changes and their alerts,
+/// with crushing and falls (RELIC-22, RELIC-24, RELIC-25), captures and
+/// captures lost (RELIC-05, RELIC-08, decision 251), owner changes and
+/// their alerts,
 /// the victory hold, eliminations and the battle's end (RELIC-10 to
 /// RELIC-18, HQ-18 to HQ-20, HQ-45), and what a destroyed reinforced
 /// bridge loses (RELIC-26, HQ-23).
 ///
 /// A listener (Observer): it starts a push when a contribution gives it
 /// enough pushers inside the radius, plans it again when one of them
-/// moves (decision 225), starts a capture timer when a pot fills, loses a
-/// capture an enemy entered, and eliminates a team whose HQ was destroyed.
+/// moves (decision 225), loses a capture an enemy entered, and eliminates a
+/// team whose HQ was destroyed.
 ///
 /// A pushed relic stands where its push stops from the moment it starts,
 /// like a unit's move: whoever stands on its path then is crushed when it
@@ -32,7 +33,6 @@ final class Relics implements BattleListener {
   /// {@macro relics}
   new({required this.battle, required this.world, required this.orders})
     : _victory = VictoryRules(battle.settings.victory),
-      _capture = CaptureRules(battle.settings.capture),
       _storage = StorageRules(
         battle: battle.settings,
         morale: battle.definitions.combat.morale,
@@ -52,7 +52,6 @@ final class Relics implements BattleListener {
   final CommandHandler orders;
 
   final VictoryRules _victory;
-  final CaptureRules _capture;
   final StorageRules _storage;
   final PushingRules _pushing;
   late final PathMover _pathMover = () {
@@ -78,9 +77,6 @@ final class Relics implements BattleListener {
           final relic = _state.relics[relicId]!;
           _putRelic(relic.copyWith(pushers: {...relic.pushers, unitId}));
           more.addAll(_startPush(relicId));
-        case AddedToCapture(:final relicId, :final capturedAt?)
-            when before.relics[relicId]!.capturePot?.fullAt == null:
-          battle.schedule(capturedAt, CaptureEnds(relicId));
         case Attacked(:final impacts):
           for (final impact in impacts) {
             if (impact.targetType == 'hq' &&
@@ -344,20 +340,14 @@ final class Relics implements BattleListener {
     return lost;
   }
 
-  /// Ends the capture of [relicId] due now: its team owns it (RELIC-11).
-  /// It empties the push pot of the previous owner (decision 176).
-  List<BattleEvent> finishCapture(String relicId) {
-    final relic = _state.relics[relicId];
-    final pot = relic?.capturePot;
-    if (relic == null ||
-        pot == null ||
-        _state.ended ||
-        _capture.capturedAt(pot) != _now) {
-      return const [];
-    }
+  /// The capture pot of [relicId] has just filled: its team owns it now
+  /// (RELIC-11, decision 251). It empties the push pot of the previous
+  /// owner (decision 176).
+  List<BattleEvent> capture(String relicId) {
+    final relic = _state.relics[relicId]!;
     // Its owner never captures it (`already_owned`): another team's
     // capture empties the push pot and stops any push.
-    final team = pot.team;
+    final team = relic.capturePot!.team;
     _putRelic(
       relic.copyWith(
         owner: team,

@@ -82,30 +82,69 @@ void main() {
   }
 
   group('captures', () {
-    test('RELIC-05 RELIC-11 UNIT-07 a full pot captures the relic 30 minutes '
-        'later; its contributors share the capture XP', () {
-      const units = [
-        'commander-1',
-        'soldier-1',
-        'medic-1',
-        'engineer-1',
-        'scout-1',
-      ];
-      fillCapture('relic-1', units, 's-1');
-      expect(relic('relic-1').capturePot!.fullAt, equals(Duration.zero));
+    const fiveUnits = [
+      'commander-1',
+      'soldier-1',
+      'medic-1',
+      'engineer-1',
+      'scout-1',
+    ];
 
-      f.wait(const Duration(minutes: 30));
-      expect(
-        hostEvents(),
-        contains(const RelicCaptured(relicId: 'relic-1', team: 'team-1')),
-      );
+    test('RELIC-05 RELIC-11 the contribution that fills the pot captures the '
+        'relic in the same tick', () {
+      final time = f.battle.time;
+      for (var turn = 0; turn < 2; turn++) {
+        for (final id in fiveUnits) {
+          final events = eventsOf(Capture(unitId: id, relicId: 'relic-1'));
+          final last = turn == 1 && id == fiveUnits.last;
+          expect(
+            events.whereType<RelicCaptured>(),
+            last
+                ? [const RelicCaptured(relicId: 'relic-1', team: 'team-1')]
+                : isEmpty,
+            reason: '$turn $id',
+          );
+        }
+      }
+
+      expect(f.battle.time, time);
       expect(relic('relic-1').owner, equals('team-1'));
-      final share = xpRules.split(
-        planData.units.progression.xpSources.capture / units.length,
+      expect(relic('relic-1').capturePot, isNull);
+      expect(
+        send(
+          const Capture(unitId: 'soldier-1', relicId: 'relic-1'),
+          's-1',
+        ).refusal?.code,
+        'already_owned',
       );
-      for (final id in units) {
+    });
+
+    test('decision 179 UNIT-07 the capture XP is shared when the pot fills, '
+        'the filling contribution included', () {
+      fillCapture('relic-1', fiveUnits, 's-1');
+
+      final share = xpRules.split(
+        planData.units.progression.xpSources.capture / fiveUnits.length,
+      );
+      for (final id in fiveUnits) {
         expect(f.unit(id).xp.earned, closeTo(share.unit, 1e-9), reason: id);
       }
+    });
+
+    test('RELIC-06 an enemy in the radius blocks the contribution that would '
+        'fill the pot', () {
+      fillCapture('relic-1', fiveUnits.take(4).toList(), 's-1');
+      eventsOf(const Capture(unitId: 'scout-1', relicId: 'relic-1'));
+      place('soldier-2', const CellRef(1, 4));
+
+      expect(
+        send(
+          const Capture(unitId: 'scout-1', relicId: 'relic-1'),
+          's-1',
+        ).refusal?.code,
+        'enemy_in_radius',
+      );
+      expect(relic('relic-1').owner, isNull);
     });
 
     test('RELIC-10 RELIC-12 another team retakes it at once and its previous '
@@ -125,9 +164,8 @@ void main() {
         );
       }
 
-      f.wait(const Duration(minutes: 30));
       expect(
-        hostEvents(),
+        f.entries.last.events,
         contains(
           const RelicCaptured(
             relicId: 'relic-1',
@@ -138,8 +176,8 @@ void main() {
       );
     });
 
-    test('RELIC-08 an enemy entering the radius loses the capture and its '
-        'pot', () {
+    test('RELIC-08 an enemy entering the radius empties a pot that is not '
+        'full', () {
       fillCapture('relic-1', ['commander-1', 'soldier-1'], 's-1');
 
       // The enemy walks a long way: it holds the AP (COMBAT-06).
@@ -153,25 +191,6 @@ void main() {
         contains(const CaptureLost(relicId: 'relic-1', team: 'team-1')),
       );
       expect(relic('relic-1').capturePot, isNull);
-    });
-
-    test('RELIC-08 a full pot lost before its 30 minutes captures nothing', () {
-      fillCapture('relic-1', [
-        'commander-1',
-        'soldier-1',
-        'medic-1',
-        'engineer-1',
-        'scout-1',
-      ], 's-1');
-      // The enemy walks a long way: it holds the AP (COMBAT-06).
-      f.charge('soldier-2');
-      eventsOf(
-        Move(unitId: 'soldier-2', to: centreOf(f.battle, const CellRef(1, 4))),
-        section: 's-2',
-      );
-
-      f.wait(const Duration(hours: 1));
-      expect(relic('relic-1').owner, isNull);
     });
   });
 
@@ -191,7 +210,6 @@ void main() {
         'engineer-1',
         'scout-1',
       ], 's-1');
-      f.wait(const Duration(minutes: 30));
       final money = f.battle.state.sections['s-1']!.money;
       final xp = f.unit('radio-1').xp.earned;
 
@@ -211,11 +229,10 @@ void main() {
         'scout-1',
       ], 's-1');
 
-      f.wait(const Duration(minutes: 30));
-      const winsAt = Duration(minutes: 30, hours: 24);
+      final winsAt = f.battle.time + const Duration(hours: 24);
       expect(
-        hostEvents(),
-        contains(const VictoryHoldStarted(team: 'team-1', winsAt: winsAt)),
+        f.entries.last.events,
+        contains(VictoryHoldStarted(team: 'team-1', winsAt: winsAt)),
       );
       final radioXp = f.unit('radio-1').xp.earned;
 
@@ -251,7 +268,6 @@ void main() {
         'engineer-1',
         'scout-1',
       ], 's-1');
-      f.wait(const Duration(minutes: 30));
 
       for (final id in ['commander-2', 'soldier-2', 'soldier-3']) {
         place(id, const CellRef(6, 6));
@@ -263,8 +279,10 @@ void main() {
           section: 's-2',
         );
       }
-      f.wait(const Duration(minutes: 30));
-      expect(hostEvents(), contains(const VictoryHoldReset(team: 'team-1')));
+      expect(
+        f.entries.last.events,
+        contains(const VictoryHoldReset(team: 'team-1')),
+      );
 
       f.wait(const Duration(hours: 24));
       expect(f.battle.state.ended, isFalse);

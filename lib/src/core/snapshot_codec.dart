@@ -12,7 +12,7 @@ import 'package:battle_stats/battle_stats.dart' show SectionsLearned;
 
 /// The version of the snapshot format. A snapshot of another version is
 /// not read: a host restores only the snapshots of its own version.
-const snapshotVersion = 2;
+const snapshotVersion = 3;
 
 /// A battle restored from its snapshot's data: what the battle holds, and
 /// the wall time it started at.
@@ -138,7 +138,6 @@ _Json _timer(BattleTimer timer) => switch (timer) {
   },
   WorkEnds(:final unitId) => {'kind': 'workEnds', 'unit': unitId},
   RecallEnds(:final unitId) => {'kind': 'recallEnds', 'unit': unitId},
-  CaptureEnds(:final relicId) => {'kind': 'captureEnds', 'relic': relicId},
   RelicArrives(:final relicId) => {'kind': 'relicArrives', 'relic': relicId},
   ServerCheck(:final unitId) => {'kind': 'serverCheck', 'unit': unitId},
   HoldEnds() => {'kind': 'holdEnds'},
@@ -274,11 +273,7 @@ _Json _relic(RelicState relic) => {
   'cell': _cell(relic.cell),
   'owner': ?relic.owner,
   if (relic.capturePot case final pot?)
-    'capturePot': {
-      'team': pot.team,
-      'contributions': pot.contributions,
-      ..._maybeTime('fullAt', pot.fullAt),
-    },
+    'capturePot': {'team': pot.team, 'contributions': pot.contributions},
   if (relic.pushPot case final pot?) 'pushPot': _pushPot(pot),
   if (relic.pushPath case final path?)
     'pushPath': [for (final cell in path) _cell(cell)],
@@ -413,7 +408,6 @@ final class _Decoder {
     'runOrder' => RunOrder(_command(timer)),
     'workEnds' => WorkEnds(timer.text('unit')),
     'recallEnds' => RecallEnds(timer.text('unit')),
-    'captureEnds' => CaptureEnds(timer.text('relic')),
     'relicArrives' => RelicArrives(timer.text('relic')),
     'serverCheck' => ServerCheck(timer.text('unit')),
     'holdEnds' => const HoldEnds(),
@@ -606,7 +600,6 @@ final class _Decoder {
           : CapturePot(
               team: capture.text('team'),
               contributions: Map.unmodifiable(capture.numbers('contributions')),
-              fullAt: capture.maybeTime('fullAt'),
             ),
       pushPot: pushPot == null ? null : _pushPot(pushPot),
       pushPath: relic.has('pushPath')

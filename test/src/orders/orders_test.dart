@@ -1553,12 +1553,12 @@ void main() {
       for (var i = 1; i <= 10; i++) {
         final added =
             eventsOf(const Capture(unitId: 'commander-1', relicId: 'relic-1'))
-                    .single
+                    .first
                 as AddedToCapture;
         expect(added.potAp, equals(5.0 * i));
         f.wait(const Duration(hours: 3));
       }
-      // Full, then captured 30 minutes later (RELIC-05).
+      // Captured by the contribution that filled it (decision 251).
       final relic = f.battle.state.relics['relic-1']!;
       expect((relic.owner, relic.capturePot), equals(('team-1', null)));
     });

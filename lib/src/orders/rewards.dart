@@ -64,9 +64,9 @@ final class Rewards implements BattleListener {
           final healer = _state.units[unitId]!;
           _award(unitId, RoleActionXp(FromTarget(targetId)));
           _pay(healer.sectionId, HealEarning(healer.type));
-        case RelicCaptured(:final relicId):
+        case RelicCaptured(:final relicId, :final team):
           // UNIT-07, decision 179: shared by the AP each unit put in.
-          final pot = before.relics[relicId]!.capturePot!;
+          final pot = _filledPot(relicId, team, events, before);
           for (final MapEntry(key: unitId, value: xp)
               in _xp.captureShares(pot).entries) {
             _gain(unitId, xp);
@@ -84,6 +84,26 @@ final class Rewards implements BattleListener {
     }
     _safetyNet(before);
     return const [];
+  }
+
+  /// The capture pot of [relicId] as [team]'s contribution filled it:
+  /// the pot held before [events], and what they added (decision 251: the
+  /// relic is captured in the same tick, so the state no longer holds it).
+  CapturePot _filledPot(
+    String relicId,
+    String team,
+    List<BattleEvent> events,
+    BattleState before,
+  ) {
+    final held = before.relics[relicId]!.capturePot;
+    var pot = held != null && held.team == team ? held : CapturePot(team: team);
+    for (final event in events) {
+      if (event case AddedToCapture(relicId: final id, :final unitId)
+          when id == relicId) {
+        pot = pot.plus(unitId, battle.settings.capture.contributionAp);
+      }
+    }
+    return pot;
   }
 
   void _attacked(Attacked attack, BattleState before) {

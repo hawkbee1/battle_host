@@ -193,8 +193,9 @@ void main() {
 
     test('an unknown protocol version gets a goodbye, in the encoding it '
         'came in', () async {
-      final (_, binary) = await connect(Uint8List.fromList([2, 0]));
-      final (_, text) = await connect('{"v":2}');
+      // Decision 251: a peer of version 1 is not rebuilt.
+      final (_, binary) = await connect(Uint8List.fromList([1, 0]));
+      final (_, text) = await connect('{"v":1}');
 
       for (final socket in [binary, text]) {
         expect(
@@ -213,7 +214,7 @@ void main() {
         settings: const EndpointSettings(maxMessage: 64),
       );
       final cases = [
-        (Uint8List.fromList([1, 99]), CloseCode.protocolError),
+        (Uint8List.fromList([2, 99]), CloseCode.protocolError),
         ('not json', CloseCode.protocolError),
         (42, CloseCode.protocolError),
         (frameOf(const Heartbeat()), CloseCode.protocolError),
@@ -877,7 +878,7 @@ void main() {
             await endpoints.call(
               'b-1',
               authorization: 'Bearer $key',
-              body: json.replaceFirst('"v":1', '"v":2'),
+              body: json.replaceFirst('"v":2', '"v":1'),
             ),
             400,
           ),
@@ -888,7 +889,7 @@ void main() {
           (await endpoints.call(
             'b-1',
             authorization: 'Bearer $key',
-            body: json.replaceFirst('"v":1', '"v":2'),
+            body: json.replaceFirst('"v":2', '"v":1'),
           )).message,
           const Goodbye(GoodbyeReason.unsupportedVersion),
         );

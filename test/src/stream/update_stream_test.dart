@@ -256,7 +256,7 @@ void main() {
       );
 
       test('RELIC-05 Q-REL-17 the capture pot shows to the capturing team '
-          'only, with when the capture ends once it is full', () {
+          'only, while it fills', () {
         final capturing = ViewHolder();
         final other = ViewHolder();
         f.host
@@ -288,16 +288,12 @@ void main() {
           );
         }
         f.wait(Duration.zero);
-        final full = capturing.relics['relic-1']!.capture!;
 
-        expect(full.ap, settings.potAp);
-        expect(full.capturedAt, greaterThan(f.battle.time));
-        expect(other.relics['relic-1']!.capture, isNull);
-
-        f.wait(full.capturedAt! - f.battle.time);
-
+        // Decision 251: the contribution that filled the pot captured the
+        // relic; a full pot never shows.
         expect(capturing.relics['relic-1']!.owner, 'team-2');
         expect(capturing.relics['relic-1']!.capture, isNull);
+        expect(other.relics['relic-1']!.capture, isNull);
       });
     });
 

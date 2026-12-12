@@ -114,10 +114,9 @@ Battle richBattle() {
         .withRelic(
           state.relics['relic-1']!.copyWith(
             owner: 'team-1',
-            capturePot: () => CapturePot(
+            capturePot: () => const CapturePot(
               team: 'team-2',
-              contributions: const {'soldier-2': 5, 'soldier-3': 2.5},
-              fullAt: _s(7),
+              contributions: {'soldier-2': 5, 'soldier-3': 2.5},
             ),
             pushPot: () => const PushPot(owner: 'team-1', ap: 3),
             pushPath: () => const [CellRef(0, 3), CellRef(1, 3)],
@@ -212,7 +211,6 @@ Battle richBattle() {
     ..schedule(_s(30), RunOrder(command))
     ..schedule(_s(30), const WorkEnds('soldier-1'))
     ..schedule(_s(40), const RecallEnds('medic-1'))
-    ..schedule(_s(50), const CaptureEnds('relic-1'))
     ..schedule(_s(60), const RelicArrives('relic-1'))
     ..schedule(_s(70), const HoldEnds())
     ..schedule(_s(80), const FlightEnds('helicopter-1', flying: false))
@@ -247,7 +245,7 @@ void main() {
         equals(utf8.decode(data)),
       );
       expect(restored.time, battle.time);
-      expect(restored.timers, hasLength(9));
+      expect(restored.timers, hasLength(8));
       expect([
         for (final (at, run) in restored.waitingOf('medic-1'))
           (at, run.command),

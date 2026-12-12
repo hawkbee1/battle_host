@@ -134,7 +134,7 @@ void main() {
       final socket = await WebSocket.connect(
         at('/v1/socket', scheme: 'ws').toString(),
       );
-      socket.add('{"v":2}');
+      socket.add('{"v":1}');
 
       final frame = await socket.first;
 
