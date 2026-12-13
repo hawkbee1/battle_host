@@ -14,10 +14,9 @@ import 'package:battle_rules/battle_rules.dart';
 /// Relics and the end of a battle (M5 Issue 13): pushes along their path
 /// with crushing and falls (RELIC-22, RELIC-24, RELIC-25), captures and
 /// captures lost (RELIC-05, RELIC-08, decision 251), owner changes and
-/// their alerts,
-/// the victory hold, eliminations and the battle's end (RELIC-10 to
-/// RELIC-18, HQ-18 to HQ-20, HQ-45), and what a destroyed reinforced
-/// bridge loses (RELIC-26, HQ-23).
+/// their alerts, the victory hold, eliminations and the battle's end
+/// (RELIC-10 to RELIC-18, HQ-18 to HQ-20, HQ-45), and what a destroyed
+/// reinforced bridge loses (RELIC-26, HQ-23).
 ///
 /// A listener (Observer): it starts a push when a contribution gives it
 /// enough pushers inside the radius, plans it again when one of them
