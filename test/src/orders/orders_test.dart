@@ -828,7 +828,9 @@ void main() {
     group('COMBAT-38 the final blow of a commander', () {
       /// The result of commander-1's final blow on soldier-2, a beaten
       /// soldier at 1 HP, in a battle of [seed], when its section has
-      /// [room] for one more unit (UNIT-39).
+      /// [room] for one more unit (UNIT-39). The commander aims from his
+      /// eyes, the top of his hit volume (decisions 248 and 259), at the
+      /// middle of the soldier's.
       ImpactResult finalBlow(int seed, {required bool room}) {
         f = OrdersFixture(seed: seed)
           ..changeUnit(
@@ -859,12 +861,21 @@ void main() {
             ),
           );
         }
+        final from = centreOf(f.battle, const CellRef(7, 2));
+        final to = centreOf(f.battle, const CellRef(6, 2));
+        final units = planData.units.unitTypes;
+        final rise =
+            to.z +
+            units['soldier']!.hitBox.height / 2 -
+            from.z -
+            units['commander']!.hitBox.height;
+        final aim = Direction.of(to.x - from.x, to.y - from.y, rise);
         for (var shot = 0; shot < 10; shot++) {
           final attack =
               eventsOf(
                     FireAimed(
                       unitId: 'commander-1',
-                      aim: Direction.of(-1, 0, 0),
+                      aim: aim,
                       fireTime: f.battle.time,
                     ),
                   ).first
