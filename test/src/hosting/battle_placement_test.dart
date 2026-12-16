@@ -108,6 +108,10 @@ final class _LosingRows implements Rows {
   );
 
   @override
+  Future<void> update(String table, String id, RowData data) =>
+      inner.update(table, id, data);
+
+  @override
   Future<RowData?> get(String table, String id) => inner.get(table, id);
 
   @override
