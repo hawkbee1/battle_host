@@ -293,13 +293,7 @@ void main() {
         expect(f.fog.of('s-1').hqs, equals({'team-1'}));
       });
 
-      group('HQ-52 decision 263 the HQ sees', () {
-        /// Hands the HQ of team-1 to [account].
-        void manage(String account) => f.battle.change(
-          (state) =>
-              state.withTeam(state.teams['team-1']!.withManager(account)),
-        );
-
+      group('HQ-52 decisions 263, 264 the HQ sees for its team', () {
         /// Moves the HQ of team-1 to [cell].
         void moveHq(CellRef cell) => f.battle.change(
           (state) => state.withTeam(
@@ -313,50 +307,60 @@ void main() {
           ),
         );
 
-        test("Q-HQ-18 for its manager's section only, within hq.sight_m", () {
+        test('decision 264 every section of the team sees within '
+            'hq.sight_m, with no manager', () {
+          expect(f.battle.state.teams['team-1']!.managerAccountId, isNull);
           f.place('soldier-2', const CellRef(3, 19));
-          expect(f.units('s-1'), isNot(contains('soldier-2')));
 
-          manage('a-1');
           expect(f.units('s-1'), contains('soldier-2'));
-          expect(f.units('s-3'), isNot(contains('soldier-2')));
+          expect(f.units('s-3'), contains('soldier-2'));
           expect(f.units('s-1'), isNot(contains('hq-team-1')));
 
           f.place('soldier-2', const CellRef(4, 19));
           expect(f.units('s-1'), isNot(contains('soldier-2')));
+          expect(f.units('s-3'), isNot(contains('soldier-2')));
         });
 
-        test('HQ-51 a transfer moves its sight to the new manager', () {
-          f.place('soldier-2', const CellRef(3, 19));
-          manage('a-1');
-          expect(f.units('s-1'), contains('soldier-2'));
+        test('decision 237 the enemy team gets nothing of it', () {
+          f
+            ..place('soldier-3', const CellRef(77, 19))
+            ..place('soldier-2', const CellRef(3, 19));
 
-          manage('a-3');
+          // Team-2's HQ sees soldier-3; team-1's does not lend its sight.
+          expect(f.units('s-2'), contains('soldier-3'));
+          expect(f.units('s-2'), isNot(contains('soldier-1')));
+          expect(f.units('s-1'), contains('soldier-2'));
+        });
+
+        test('HQ-51 a transfer changes nothing of what the team sees', () {
+          f.place('soldier-2', const CellRef(3, 19));
+          f.battle.change(
+            (state) =>
+                state.withTeam(state.teams['team-1']!.withManager('a-3')),
+          );
+
+          expect(f.units('s-1'), contains('soldier-2'));
           expect(f.units('s-3'), contains('soldier-2'));
-          expect(f.units('s-1'), isNot(contains('soldier-2')));
           expect(kept(f.battle), equals(fresh(f.battle)));
         });
 
         test('HQ-10 a moved HQ sees from where it stands', () {
-          manage('a-1');
           f.place('soldier-2', const CellRef(30, 19));
-          expect(f.units('s-1'), isNot(contains('soldier-2')));
+          expect(f.units('s-3'), isNot(contains('soldier-2')));
 
           moveHq(const CellRef(28, 19));
-          expect(f.units('s-1'), contains('soldier-2'));
+          expect(f.units('s-3'), contains('soldier-2'));
           expect(kept(f.battle), equals(fresh(f.battle)));
         });
 
         test('MAP-49 it sees an enemy HQ in its sight', () {
-          manage('a-1');
           moveHq(const CellRef(77, 19));
           expect(f.fog.of('s-1').hqs, equals({'team-1', 'team-2'}));
-          expect(f.fog.of('s-3').hqs, equals({'team-1'}));
+          expect(f.fog.of('s-3').hqs, equals({'team-1', 'team-2'}));
         });
 
         test('HQ-18 an eliminated HQ sees nothing', () {
           f.place('soldier-2', const CellRef(3, 19));
-          manage('a-1');
           expect(f.units('s-1'), contains('soldier-2'));
 
           f.battle.change(
@@ -364,12 +368,12 @@ void main() {
               TeamState(
                 id: 'team-1',
                 hq: state.teams['team-1']!.hq,
-                managerAccountId: 'a-1',
                 eliminated: true,
               ),
             ),
           );
           expect(f.units('s-1'), isNot(contains('soldier-2')));
+          expect(f.units('s-3'), isNot(contains('soldier-2')));
         });
       });
 

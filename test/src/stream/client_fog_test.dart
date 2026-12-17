@@ -13,9 +13,8 @@ import '../../helpers/view_holder.dart';
 /// the host sent: `battle_client`'s [HeldView] of the messages, and
 /// [GroundSight] on the map as built with the delta layer the host sent, from
 /// each own unit's position, sight range and the weather (M7 Issue 9), and
-/// from its team's HQ when [accountId] manages it (HQ-52). Cell indices
-/// `y × width + x`.
-Set<int> _clientLit(Battle battle, ViewHolder holder, {String? accountId}) {
+/// from its team's HQ (HQ-52, decision 264). Cell indices `y × width + x`.
+Set<int> _clientLit(Battle battle, ViewHolder holder) {
   final definitions = battle.definitions;
   final view = HeldView();
   holder.received.forEach(view.apply);
@@ -41,7 +40,7 @@ Set<int> _clientLit(Battle battle, ViewHolder holder, {String? accountId}) {
   final hq = definitions.battle.hq;
   // Its own team's HQ is the one whose AP it is told (HqView.ap).
   final own = view.hqs.values.where((hq) => hq.ap != null).firstOrNull;
-  if (own != null && accountId != null && view.manager == accountId) {
+  if (own != null) {
     lit.addAll(
       sight.seenFrom(
         from: sight.cellAt(own.position)!,
@@ -83,7 +82,8 @@ Set<int> _hostHqLit(Battle battle, String team) {
 }
 
 /// The ground [sectionId]'s own units see, by the host's own fog: what
-/// `FogOfWar.seesGround` says of each cell (COMBAT-12).
+/// `FogOfWar.seesGround` says of each cell (COMBAT-12), and what its team's
+/// HQ sees (HQ-52, decision 264).
 Set<int> _hostLit(Battle battle, String sectionId) {
   final navigation = battle.map.host.navigation;
   final lit = <int>{};
@@ -96,6 +96,10 @@ Set<int> _hostLit(Battle battle, String sectionId) {
         }
       }
     }
+  }
+  final team = battle.state.sections[sectionId]!.team;
+  if (!battle.state.teams[team]!.eliminated) {
+    lit.addAll(_hostHqLit(battle, team));
   }
   return lit;
 }
@@ -162,20 +166,18 @@ void main() {
     }
 
     for (final weather in planData.battle.weather.states) {
-      test("HQ-52 Q-HQ-18 the HQ lights the ground of its manager's section "
-          'by the ridge, in $weather weather', () {
+      test('HQ-52 decision 264 the HQ lights the ground of every section of '
+          'its team by the ridge, in $weather weather', () {
         final f = FogFixture()..weather(weather);
         f.battle.change(
           (state) => state.withTeam(
-            state.teams['team-1']!
-                .withManager('a-1')
-                .withHq(
-                  HqState(
-                    cell: const CellRef(48, 15),
-                    health: state.teams['team-1']!.hq.health,
-                    pool: state.teams['team-1']!.hq.pool,
-                  ),
-                ),
+            state.teams['team-1']!.withHq(
+              HqState(
+                cell: const CellRef(48, 15),
+                health: state.teams['team-1']!.hq.health,
+                pool: state.teams['team-1']!.hq.pool,
+              ),
+            ),
           ),
         );
         final holders = {
@@ -188,14 +190,14 @@ void main() {
 
         final fromHq = _hostHqLit(f.battle, 'team-1');
         expect(fromHq, isNotEmpty);
-        expect(
-          _clientLit(f.battle, holders['s-1']!, accountId: 'a-1'),
-          equals(_hostLit(f.battle, 's-1').union(fromHq)),
-        );
-        expect(
-          _clientLit(f.battle, holders['s-3']!, accountId: 'a-3'),
-          equals(_hostLit(f.battle, 's-3')),
-        );
+        for (final section in ['s-1', 's-3']) {
+          expect(
+            _clientLit(f.battle, holders[section]!),
+            equals(_hostLit(f.battle, section)),
+            reason: section,
+          );
+          expect(_clientLit(f.battle, holders[section]!), containsAll(fromHq));
+        }
       });
     }
 
