@@ -493,6 +493,11 @@ final class SectionOrders {
     };
   }
 
+  /// The manager of [section]'s team hands the role to the player of the
+  /// section [sectionId], another section of the team (HQ-51).
+  OrderPlan transferHq(SectionState section, String sender, String sectionId) =>
+      delegate(section, sender, _state.sections[sectionId]?.accountId ?? '');
+
   // The commander's death (UNIT-28, UNIT-29, ECO-13).
 
   /// [commander] killed now: he resurrects in storage with his losses and

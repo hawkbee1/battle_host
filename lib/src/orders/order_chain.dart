@@ -169,7 +169,7 @@ final class RightCheck implements OrderCheck {
           return const RightRefused(RightProblem.notOnField);
         }
         context.unit = unit;
-      case MoveHq():
+      case MoveHq() || HqHeal():
         final manager = context.state.teams[section.team]!.managerAccountId;
         if (manager != context.command.sender.accountId) {
           return const RightRefused(RightProblem.notManager);

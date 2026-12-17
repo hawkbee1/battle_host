@@ -661,6 +661,13 @@ void main() {
           ),
           {'s-1', 's-3'},
         );
+        // HQ-50: the HQ's heal goes to those who know the HQ and the unit.
+        expect(
+          sectionsOf(
+            const HqHealed(team: 'team-1', targetId: 'soldier-1', hp: 9),
+          ),
+          {'s-1'},
+        );
       });
 
       test('decision 236 a unit that moves comes to the sections that see it '

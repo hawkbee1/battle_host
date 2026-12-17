@@ -246,6 +246,12 @@ final class CommandHandler {
         command.sender.accountId,
         accountId,
       ),
+      TransferHq(:final sectionId) => sections.transferHq(
+        context.section!,
+        command.sender.accountId,
+        sectionId,
+      ),
+      HqHeal(:final targetId) => _hqHeal(context.section!, targetId),
     };
   }
 
@@ -776,15 +782,20 @@ final class CommandHandler {
     battle.schedule(work.action.endsAt!, WorkEnds(unit.id));
   }
 
-  ActionTarget? _targetOf(UnitState unit, String targetId) {
+  ActionTarget? _targetOf(UnitState unit, String targetId) =>
+      _targetFor(_teamOf(unit), targetId);
+
+  /// What [targetId] is to a heal or a repair by [team], null when the
+  /// battle has no such target on the field.
+  ActionTarget? _targetFor(String team, String targetId) {
     if (targetId.startsWith('hq-')) {
-      final team = targetId.substring(3);
-      if (!_state.teams.containsKey(team)) return null;
-      return ActionTarget(friendly: team == _teamOf(unit), isHq: true);
+      final owner = targetId.substring(3);
+      if (!_state.teams.containsKey(owner)) return null;
+      return ActionTarget(friendly: owner == team, isHq: true);
     }
     final target = _state.units[targetId];
     if (target == null || !target.onField) return null;
-    return ActionTarget(friendly: _teamOf(target) == _teamOf(unit));
+    return ActionTarget(friendly: _teamOf(target) == team);
   }
 
   OrderPlan _repair(UnitState unit, String targetId) {
@@ -896,6 +907,46 @@ final class CommandHandler {
       return [
         UnitHealed(unitId: unit.id, targetId: targetId, hp: health.current),
       ];
+    });
+  }
+
+  /// The HQ heals a unit of its team within `hq.heal_range_m` (HQ-50): the
+  /// HQ's own AP, no money and no XP, as the HQ is no unit.
+  OrderPlan _hqHeal(SectionState section, String targetId) {
+    final team = _state.teams[section.team]!;
+    final target = _targetFor(team.id, targetId);
+    if (target == null) return refused(HostRule.unknownTarget);
+    final healed = _state.units[targetId];
+    final hq = battle.settings.hq;
+    if (healed != null &&
+        (healed.cell!.surface != team.hq.cell.surface ||
+            world.distanceM(team.hq.cell, healed.cell!) > hq.healRangeM)) {
+      return refused(HostRule.tooFar);
+    }
+    final result = healFromHq(
+      hq: hq,
+      target: target,
+      health: healed?.health ?? const Health(current: 0, max: 0),
+      pool: team.hq.pool,
+      now: _now,
+    );
+    if (result case ActionRefused(:final reason)) return _refusedFor(reason);
+    final Healed(:at, :pool, :health) = result as Healed;
+    return planAt(at, _now, () {
+      battle.change(
+        (state) => state.withTeam(
+          team.withHq(
+            HqState(
+              cell: team.hq.cell,
+              health: team.hq.health,
+              pool: pool,
+              movingUntil: team.hq.movingUntil,
+            ),
+          ),
+        ),
+      );
+      _put(_state.units[targetId]!.copyWith(health: health));
+      return [HqHealed(team: team.id, targetId: targetId, hp: health.current)];
     });
   }
 

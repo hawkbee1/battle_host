@@ -1,6 +1,7 @@
 import 'package:battle_host/src/core/battle.dart';
 import 'package:battle_host/src/core/battle_state.dart';
 import 'package:battle_host/src/fog/fog_of_war.dart';
+import 'package:battle_host/src/orders/command_handler.dart' show hqId;
 import 'package:battle_host/src/stream/section_views.dart';
 import 'package:battle_protocol/battle_protocol.dart';
 import 'package:battle_rules/battle_rules.dart' show Deployed;
@@ -449,6 +450,7 @@ final class UpdateStream {
       WeaponPickedUp(:final unitId) ||
       Repaired(targetId: final unitId) => seen([unitId]),
       UnitHealed(:final unitId, :final targetId) => seen([unitId, targetId]),
+      HqHealed(:final team, :final targetId) => seen([hqId(team), targetId]),
       WeaponSwapped(:final unitId) ||
       TimeOnlyStarted(:final unitId) ||
       Embarked(:final unitId) ||
