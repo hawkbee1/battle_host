@@ -1,6 +1,7 @@
 import 'package:battle_client/battle_client.dart';
 import 'package:battle_host/battle_host.dart';
 import 'package:battle_pathfinding/battle_pathfinding.dart' show CellRef;
+import 'package:battle_rules/battle_rules.dart' show Vision;
 import 'package:test/test.dart';
 
 import '../../helpers/fixtures.dart';
@@ -11,9 +12,10 @@ import '../../helpers/view_holder.dart';
 /// The ground [holder]'s section lights, as the client computes it from what
 /// the host sent: `battle_client`'s [HeldView] of the messages, and
 /// [GroundSight] on the map as built with the delta layer the host sent, from
-/// each own unit's position, sight range and the weather (M7 Issue 9). Cell
-/// indices `y × width + x`.
-Set<int> _clientLit(Battle battle, ViewHolder holder) {
+/// each own unit's position, sight range and the weather (M7 Issue 9), and
+/// from its team's HQ when [accountId] manages it (HQ-52). Cell indices
+/// `y × width + x`.
+Set<int> _clientLit(Battle battle, ViewHolder holder, {String? accountId}) {
   final definitions = battle.definitions;
   final view = HeldView();
   holder.received.forEach(view.apply);
@@ -36,7 +38,48 @@ Set<int> _clientLit(Battle battle, ViewHolder holder) {
       ),
     );
   }
+  final hq = definitions.battle.hq;
+  // Its own team's HQ is the one whose AP it is told (HqView.ap).
+  final own = view.hqs.values.where((hq) => hq.ap != null).firstOrNull;
+  if (own != null && accountId != null && view.manager == accountId) {
+    lit.addAll(
+      sight.seenFrom(
+        from: sight.cellAt(own.position)!,
+        flying: false,
+        heightM: hq.hitBox.height,
+        rangeM: hq.sightM,
+        weather: battle.state.weather,
+      ),
+    );
+  }
   return lit;
+}
+
+/// The ground the HQ of [team] sees, by the host's own lines and vision
+/// rules (`World.sightLine`, `Vision.sees`), as the fog sees from it: from
+/// the top of its hit volume to a soldier standing on each cell (decision
+/// 246), `hq.sight_m` far (HQ-52).
+Set<int> _hostHqLit(Battle battle, String team) {
+  final navigation = battle.map.host.navigation;
+  final vision = Vision(planData.terrain);
+  final hq = battle.settings.hq;
+  final at = battle.state.teams[team]!.hq.cell;
+  return {
+    for (var y = 0; y < navigation.depth; y++)
+      for (var x = 0; x < navigation.width; x++)
+        if (vision.sees(
+          visionRange: hq.sightM,
+          observeBonusM: 0,
+          weather: battle.state.weather,
+          line: battle.orders.world.sightLine(
+            at,
+            CellRef(x, y),
+            fromHeightM: hq.hitBox.height,
+            toHeightM: vision.terrain.vision.groundTargetHeightM,
+          ),
+        ))
+          y * navigation.width + x,
+  };
 }
 
 /// The ground [sectionId]'s own units see, by the host's own fog: what
@@ -115,6 +158,44 @@ void main() {
         expect(compared, equals(script.length * 2));
         expect(lit, greaterThan(0));
         if (weather == 'fog') expect(dark, greaterThan(0));
+      });
+    }
+
+    for (final weather in planData.battle.weather.states) {
+      test("HQ-52 Q-HQ-18 the HQ lights the ground of its manager's section "
+          'by the ridge, in $weather weather', () {
+        final f = FogFixture()..weather(weather);
+        f.battle.change(
+          (state) => state.withTeam(
+            state.teams['team-1']!
+                .withManager('a-1')
+                .withHq(
+                  HqState(
+                    cell: const CellRef(48, 15),
+                    health: state.teams['team-1']!.hq.health,
+                    pool: state.teams['team-1']!.hq.pool,
+                  ),
+                ),
+          ),
+        );
+        final holders = {
+          for (final id in ['s-1', 's-3']) id: ViewHolder(),
+        };
+        final stream = UpdateStream(f.battle);
+        for (final MapEntry(:key, :value) in holders.entries) {
+          stream.subscribe(key, value);
+        }
+
+        final fromHq = _hostHqLit(f.battle, 'team-1');
+        expect(fromHq, isNotEmpty);
+        expect(
+          _clientLit(f.battle, holders['s-1']!, accountId: 'a-1'),
+          equals(_hostLit(f.battle, 's-1').union(fromHq)),
+        );
+        expect(
+          _clientLit(f.battle, holders['s-3']!, accountId: 'a-3'),
+          equals(_hostLit(f.battle, 's-3')),
+        );
       });
     }
 
