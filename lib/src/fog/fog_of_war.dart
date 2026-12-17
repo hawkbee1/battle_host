@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:battle_host/src/core/battle.dart';
 import 'package:battle_host/src/core/battle_state.dart';
+import 'package:battle_host/src/orders/command_handler.dart' show hqId;
 import 'package:battle_host/src/orders/world.dart';
 import 'package:battle_pathfinding/battle_pathfinding.dart';
 import 'package:battle_rules/battle_rules.dart';
@@ -62,9 +63,14 @@ final class _Watch {
 /// [reportingScouts].
 ///
 /// Units on the field see; carried units see from their transport but are
-/// not seen on their own (COMBAT-54, decision 235). A unit sees
-/// another with the vision rules of M4.5 and its effective stats: range,
-/// weather, forest, height, observe (MAP-26 to MAP-35, UNIT-34).
+/// not seen on their own (COMBAT-54, decision 235). A team's HQ sees too,
+/// `hq.sight_m` around it from the top of its hit volume, for its manager's
+/// section, like one of that section's units (HQ-52, decision 263,
+/// Q-HQ-18): it is watched as one, under its HQ's ID, but never a target
+/// (other sections see an HQ as an HQ) nor a unit of the section's set.
+/// A unit sees another with the vision rules of M4.5 and its effective
+/// stats: range, weather, forest, height, observe (MAP-26 to MAP-35,
+/// UNIT-34).
 ///
 /// The cost stays low: the units on the field are kept in a grid of cells,
 /// so a unit is only checked against those within its greatest reach, and
@@ -98,6 +104,7 @@ final class FogOfWar {
   final _grid = <(int, int), Set<String>>{};
   final _members = <String, Set<String>>{};
   final _hqs = <String, CellRef?>{};
+  final _hqWatches = <String>{};
   final _hqSeenBy = <String, Set<String>>{};
   var _reporters = <String, Set<String>>{};
   final _sights = <String, SectionSight>{};
@@ -204,11 +211,20 @@ final class FogOfWar {
     _reporters = reporters;
 
     final dirty = <String>{};
+    final keys = <String, _Key>{
+      for (final unit in state.units.values) unit.id: _keyOf(unit, time),
+      for (final team in state.teams.values) hqId(team.id): ?_hqKeyOf(team),
+    };
     for (final id in _watches.keys.toList()) {
-      if (!state.units.containsKey(id)) _remove(id, stale);
+      if (!keys.containsKey(id)) _remove(id, stale);
     }
+    _hqWatches
+      ..clear()
+      ..addAll([
+        for (final team in state.teams.keys)
+          if (keys.containsKey(hqId(team))) hqId(team),
+      ]);
     for (final unit in state.units.values) {
-      final key = _keyOf(unit, time);
       if (unit.observation case final observation?) {
         for (final at in [observation.startedAt, observation.endsAt]) {
           if (at > time && (_changesAt == null || at < _changesAt!)) {
@@ -216,20 +232,22 @@ final class FogOfWar {
           }
         }
       }
-      final watch = _watches[unit.id];
+    }
+    for (final MapEntry(key: id, value: key) in keys.entries) {
+      final watch = _watches[id];
       if (watch == null) {
-        _watches[unit.id] = _Watch(key);
-        _place(unit.id, key);
+        _watches[id] = _Watch(key);
+        _place(id, key);
         stale.add(key.section);
-        dirty.add(unit.id);
+        dirty.add(id);
       } else if (all || watch.key != key) {
-        _drop(unit.id, stale);
-        _unplace(unit.id, watch.key);
+        _drop(id, stale);
+        _unplace(id, watch.key);
         stale.add(watch.key.section);
         watch.key = key;
-        _place(unit.id, key);
+        _place(id, key);
         stale.add(key.section);
-        dirty.add(unit.id);
+        dirty.add(id);
       }
     }
     _reachMax = 0;
@@ -290,6 +308,28 @@ final class FogOfWar {
     bonus: unit.observation?.bonusAt(time) ?? 0,
     heightM: unit.type.hitBox.height,
   );
+
+  /// The HQ of [team] as an observer of its manager's section (HQ-52,
+  /// Q-HQ-18): none while nobody manages it; it sees nothing once
+  /// eliminated.
+  _Key? _hqKeyOf(TeamState team) {
+    final manager = team.managerAccountId;
+    final section = _state!.sections.values
+        .where((section) => section.team == team.id)
+        .where((section) => section.accountId == manager)
+        .firstOrNull;
+    if (section == null) return null;
+    final hq = battle.settings.hq;
+    return (
+      cell: team.eliminated ? null : team.hq.cell,
+      target: false,
+      flying: false,
+      section: section.id,
+      visionRange: hq.sightM,
+      bonus: 0,
+      heightM: hq.hitBox.height,
+    );
+  }
 
   /// The farthest [key] may see: its effective vision on the line most in
   /// its favour, with no forest and the whole height bonus (MAP-31 to
@@ -473,7 +513,10 @@ final class FogOfWar {
 
   SectionSight _build(String sectionId) {
     final team = _teamOfSection(sectionId);
-    final units = <String>{...?_members[sectionId]};
+    final units = <String>{
+      for (final id in _members[sectionId] ?? const <String>{})
+        if (!_hqWatches.contains(id)) id,
+    };
     final hqs = <String>{team};
     for (final id in _members[sectionId] ?? const <String>{}) {
       final watch = _watches[id]!;
