@@ -316,12 +316,92 @@ void main() {
       });
 
       test('only the manager of the HQ orders it', () {
-        place('soldier-2', const CellRef(10, 2));
+        f.battle.change(
+          (state) => state.withSection(
+            const SectionState(
+              id: 's-3',
+              accountId: 'a-3',
+              team: 'team-1',
+              money: 0,
+              xp: 0,
+            ),
+          ),
+        );
+        place('soldier-1', near);
 
         expect(
-          refusalOf(const HqHeal(targetId: 'soldier-2'), section: 's-2'),
+          refusalOf(const HqHeal(targetId: 'soldier-1'), section: 's-3'),
           'not_manager',
         );
+      });
+
+      test('a unit of another section of its team is healed too', () {
+        f.battle.change(
+          (state) => state.withSection(
+            const SectionState(
+              id: 's-3',
+              accountId: 'a-3',
+              team: 'team-1',
+              money: 0,
+              xp: 0,
+            ),
+          ),
+        );
+        f.changeUnit(
+          'soldier-2',
+          (unit) => unit.copyWith(
+            sectionId: 's-3',
+            cell: near,
+            health: Health(current: 30, max: unit.health.max),
+          ),
+        );
+
+        expect(
+          eventsOf(const HqHeal(targetId: 'soldier-2')),
+          equals([
+            HqHealed(team: 'team-1', targetId: 'soldier-2', hp: 30 + hq.heal),
+          ]),
+        );
+      });
+
+      test('a unit exactly hq.heal_range_m away is healed, one cell further '
+          'is not', () {
+        final team = f.battle.state.teams['team-1']!;
+        final cell = team.hq.cell;
+        place('soldier-1', CellRef(cell.x, cell.y + 2));
+        expect(eventsOf(const HqHeal(targetId: 'soldier-1')), hasLength(1));
+
+        place('soldier-1', CellRef(cell.x, cell.y + 3));
+        expect(refusalOf(const HqHeal(targetId: 'soldier-1')), 'too_far');
+      });
+
+      test('a stored unit and an enemy HQ are not targets', () {
+        f.changeUnit(
+          'soldier-1',
+          (unit) => unit.copyWith(location: const Stored(), clearCell: true),
+        );
+
+        expect(
+          refusalOf(const HqHeal(targetId: 'soldier-1')),
+          'unknown_target',
+        );
+        expect(
+          refusalOf(HqHeal(targetId: hqId('team-2'))),
+          'target_not_friendly',
+        );
+      });
+
+      test('healing while the HQ moves keeps its move', () {
+        place('soldier-1', near);
+        eventsOf(MoveHq(to: centreOf(f.battle, const CellRef(1, 0))));
+        final moving = f.battle.state.teams['team-1']!.hq;
+
+        eventsOf(const HqHeal(targetId: 'soldier-1'));
+
+        final after = f.battle.state.teams['team-1']!.hq;
+        expect(after.movingUntil, moving.movingUntil);
+        expect(after.cell, moving.cell);
+        expect(after.health, moving.health);
       });
     });
 

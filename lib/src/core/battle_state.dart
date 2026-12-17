@@ -268,6 +268,10 @@ final class HqState {
 
   /// The battle time its move ends, while it moves.
   final Duration? movingUntil;
+
+  /// This HQ with [pool], paid for an action that does not move it.
+  HqState withPool(ApPool pool) =>
+      HqState(cell: cell, health: health, pool: pool, movingUntil: movingUntil);
 }
 
 /// {@template team_state}

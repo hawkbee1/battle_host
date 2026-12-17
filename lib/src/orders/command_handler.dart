@@ -934,16 +934,7 @@ final class CommandHandler {
     final Healed(:at, :pool, :health) = result as Healed;
     return planAt(at, _now, () {
       battle.change(
-        (state) => state.withTeam(
-          team.withHq(
-            HqState(
-              cell: team.hq.cell,
-              health: team.hq.health,
-              pool: pool,
-              movingUntil: team.hq.movingUntil,
-            ),
-          ),
-        ),
+        (state) => state.withTeam(team.withHq(team.hq.withPool(pool))),
       );
       _put(_state.units[targetId]!.copyWith(health: health));
       return [HqHealed(team: team.id, targetId: targetId, hp: health.current)];

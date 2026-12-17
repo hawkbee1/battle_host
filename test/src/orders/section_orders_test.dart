@@ -1018,26 +1018,42 @@ void main() {
     });
 
     group('the HQ manager', () {
-      test('HQ-51 the manager transfers the HQ to another section of his '
-          'team', () {
-        joinS3();
+      group('HQ-51 the manager transfers the HQ', () {
+        test('to another section of his team, and back', () {
+          joinS3();
 
-        expect(refusalOf(const TransferHq(sectionId: 's-2')), 'not_in_team');
-        expect(refusalOf(const TransferHq(sectionId: 'nobody')), 'not_in_team');
-        expect(refusalOf(const TransferHq(sectionId: 's-1')), 'not_in_team');
-        expect(
-          refusalOf(const TransferHq(sectionId: 's-3'), section: 's-3'),
-          'not_manager',
-        );
-        expect(
-          eventsOf(const TransferHq(sectionId: 's-3')),
-          equals([const ManagerChanged(team: 'team-1', accountId: 'a-3')]),
-        );
-        expect(refusalOf(const TransferHq(sectionId: 's-1')), 'not_manager');
-        expect(
-          eventsOf(const TransferHq(sectionId: 's-1'), section: 's-3'),
-          equals([const ManagerChanged(team: 'team-1', accountId: 'a-1')]),
-        );
+          expect(
+            eventsOf(const TransferHq(sectionId: 's-3')),
+            equals([const ManagerChanged(team: 'team-1', accountId: 'a-3')]),
+          );
+          expect(
+            eventsOf(const TransferHq(sectionId: 's-1'), section: 's-3'),
+            equals([const ManagerChanged(team: 'team-1', accountId: 'a-1')]),
+          );
+        });
+
+        test('not to a section of another team, an unknown one or his '
+            'own', () {
+          joinS3();
+
+          expect(refusalOf(const TransferHq(sectionId: 's-2')), 'not_in_team');
+          expect(
+            refusalOf(const TransferHq(sectionId: 'nobody')),
+            'not_in_team',
+          );
+          expect(refusalOf(const TransferHq(sectionId: 's-1')), 'not_in_team');
+        });
+
+        test('only the manager does, and not after handing it over', () {
+          joinS3();
+
+          expect(
+            refusalOf(const TransferHq(sectionId: 's-3'), section: 's-3'),
+            'not_manager',
+          );
+          eventsOf(const TransferHq(sectionId: 's-3'));
+          expect(refusalOf(const TransferHq(sectionId: 's-1')), 'not_manager');
+        });
       });
 
       test('HQ-05 the manager delegates the role to a player of his team', () {

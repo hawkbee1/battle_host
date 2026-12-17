@@ -138,9 +138,9 @@ final class SenderCheck implements OrderCheck {
 
 /// {@template right_check}
 /// The second link: a unit order is for a unit of the sender's section on
-/// the field (AI-01); the HQ moves on its manager's orders only (HQ-09,
-/// HQ-10); only the server tells that a player logs in (decision 220) and
-/// admits a newcomer's section (SOC-30).
+/// the field (AI-01); the HQ moves and heals on its manager's orders
+/// only (HQ-09, HQ-10, HQ-50); only the server tells that a player logs in
+/// (decision 220) and admits a newcomer's section (SOC-30).
 /// {@endtemplate}
 final class RightCheck implements OrderCheck {
   /// {@macro right_check}

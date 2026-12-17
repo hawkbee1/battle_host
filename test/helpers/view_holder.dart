@@ -93,6 +93,7 @@ final class ViewHolder implements SectionSubscriber {
       case Attacked(:final impacts):
         impacts.forEach(_hit);
       case UnitHealed(targetId: final id, :final hp) ||
+          HqHealed(targetId: final id, :final hp) ||
           Repaired(targetId: final id, :final hp):
         if (units[id] case final unit?) units[id] = _with(unit, hp: hp);
       case VictoryHoldStarted(:final team, :final winsAt):
