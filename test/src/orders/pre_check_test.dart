@@ -15,6 +15,7 @@ final _check = OrderPreCheck(
   units: planData.units,
   storage: planData.battle.storage,
   capture: planData.battle.capture,
+  hq: planData.battle.hq,
 );
 
 /// A battle of the valley where `soldier-1` holds [ap] AP now.
