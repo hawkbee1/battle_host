@@ -153,7 +153,8 @@ void main() {
       test('RELIC-10 RELIC-12 another team retakes it at once and its previous '
           'owner is alerted', () {
         own('team-1', ['relic-1']);
-        for (final id in team1Pushers) {
+        // Team 1's HQ is a unit too: out of the radius (decision 265).
+        for (final id in [...team1Pushers, hqId('team-1')]) {
           place(id, const CellRef(8, 7));
         }
         for (final id in ['commander-2', 'soldier-2', 'soldier-3']) {
@@ -298,26 +299,20 @@ void main() {
     group('eliminations', () {
       test('HQ-18 HQ-19 HQ-20 HQ-45 a destroyed HQ eliminates its team, stores '
           'its units on the field, and the last HQ wins', () {
-        f.changeUnit(
-          'soldier-3',
-          (unit) => unit.copyWith(location: const Stored(), clearCell: true),
-        );
-        final team = f.battle.state.teams['team-2']!;
-        f.battle.change(
-          (state) => state.withTeam(
-            team.withHq(
-              HqState(
-                cell: team.hq.cell,
-                health: Health(current: 0.1, max: team.hq.health.max),
-                pool: team.hq.pool,
-              ),
-            ),
-          ),
-        );
-        f.changeUnit(
-          'soldier-1',
-          (unit) => unit.copyWith(cell: const CellRef(8, 1)),
-        );
+        f
+          ..changeUnit(
+            'soldier-3',
+            (unit) => unit.copyWith(location: const Stored(), clearCell: true),
+          )
+          ..changeUnit(
+            hqId('team-2'),
+            (hq) =>
+                hq.copyWith(health: Health(current: 0.1, max: hq.health.max)),
+          )
+          ..changeUnit(
+            'soldier-1',
+            (unit) => unit.copyWith(cell: const CellRef(8, 1)),
+          );
 
         final events = eventsOf(
           FireAimed(
@@ -373,7 +368,7 @@ void main() {
           (state) => state.withUnit(
             UnitState(
               id: id,
-              sectionId: 's-1',
+              owner: const SectionOwner('s-1'),
               type: extra.type,
               tree: extra.tree,
               xp: extra.xp,
@@ -687,22 +682,12 @@ void main() {
       test(
         'HQ-48 the HQ falls from an island and kills the units under it',
         () {
-          final team = f.battle.state.teams['team-1']!;
-          f.battle.change(
-            (state) => state.withTeam(
-              team.withHq(
-                HqState(
-                  cell: const CellRef(9, 6, surface: sky),
-                  health: team.hq.health,
-                  pool: team.hq.pool,
-                ),
-              ),
-            ),
-          );
+          place(hqId('team-1'), const CellRef(9, 6, surface: sky));
           place('soldier-2', const CellRef(9, 7));
 
           final events = eventsOf(
-            MoveHq(
+            Move(
+              unitId: hqId('team-1'),
               to: centreOf(f.battle, const CellRef(9, 7)),
               path: const [
                 Cell(9, 6, island: sky),
@@ -801,16 +786,10 @@ void main() {
 
       test('of a battle won by the last HQ reaches the same result', () {
         void prepare(Battle battle) => battle.change((state) {
-          final team = state.teams['team-2']!;
+          final hq = state.units[hqId('team-2')]!;
           return state
-              .withTeam(
-                team.withHq(
-                  HqState(
-                    cell: team.hq.cell,
-                    health: Health(current: 0.1, max: team.hq.health.max),
-                    pool: team.hq.pool,
-                  ),
-                ),
+              .withUnit(
+                hq.copyWith(health: Health(current: 0.1, max: hq.health.max)),
               )
               .withUnit(
                 state.units['soldier-1']!.copyWith(cell: const CellRef(8, 1)),

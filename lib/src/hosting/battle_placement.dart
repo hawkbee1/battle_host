@@ -352,8 +352,11 @@ BattleResult resultOf(Battle battle, BattleSetup? setup) {
   };
   final units = <String, List<KeptUnit>>{};
   for (final unit in state.units.values) {
+    // A unit its team owns, the HQ, is no section's to keep (HQ-01).
+    final sectionId = unit.sectionId;
+    if (sectionId == null) continue;
     final weapon = unit.weapon.weapon?.id;
-    (units[unit.sectionId] ??= []).add(
+    (units[sectionId] ??= []).add(
       KeptUnit(
         id: unit.id,
         type: unit.type.id,

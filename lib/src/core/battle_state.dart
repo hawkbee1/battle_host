@@ -33,6 +33,42 @@ final class Work {
       Work(workId: workId, action: action, structure: structure, cells: cells);
 }
 
+/// The ID of [team]'s HQ: made here only, never parsed (decision 265).
+String hqId(String team) => 'hq-$team';
+
+/// {@template unit_owner}
+/// Who a unit belongs to, and so who orders it and who holds its own state
+/// (stack decision 7, decision 265): a section, or its team.
+/// {@endtemplate}
+sealed class UnitOwner {
+  /// {@macro unit_owner}
+  const new();
+}
+
+/// {@template section_owner}
+/// A unit of the section [sectionId]: most units.
+/// {@endtemplate}
+final class SectionOwner extends UnitOwner {
+  /// {@macro section_owner}
+  const new(this.sectionId);
+
+  /// The section.
+  final String sectionId;
+}
+
+/// {@template team_owner}
+/// A unit of the team [team]: its HQ (`UnitOwnership.teamManager`). The
+/// team's manager orders it, and every section of the team holds its own
+/// state and its sight (HQ-09, decisions 237, 264).
+/// {@endtemplate}
+final class TeamOwner extends UnitOwner {
+  /// {@macro team_owner}
+  const new(this.team);
+
+  /// The team.
+  final String team;
+}
+
 /// {@template unit_state}
 /// A unit as of its last update: where it is, its AP pool, health, morale,
 /// weapon and what it is doing. AP are lazy (stack decision 1): [pool]
@@ -45,7 +81,7 @@ final class UnitState {
   /// {@macro unit_state}
   const new({
     required this.id,
-    required this.sectionId,
+    required this.owner,
     required this.type,
     required this.tree,
     required this.xp,
@@ -65,8 +101,20 @@ final class UnitState {
   /// The unit.
   final String id;
 
-  /// Its section.
-  final String sectionId;
+  /// Who it belongs to.
+  final UnitOwner owner;
+
+  /// Its section; null for a unit its team owns.
+  String? get sectionId => switch (owner) {
+    SectionOwner(:final sectionId) => sectionId,
+    TeamOwner() => null,
+  };
+
+  /// Whether its team owns it.
+  bool isOfTeam(String team) => switch (owner) {
+    TeamOwner(team: final owner) => owner == team,
+    SectionOwner() => false,
+  };
 
   /// The type it plays: its base type evolved by [tree] (UNIT-18).
   final UnitType type;
@@ -108,17 +156,17 @@ final class UnitState {
   /// Its observation, for a scout (UNIT-34).
   final Observation? observation;
 
-  /// Whether it is on the field: deployed or carried.
   /// Its recent XP awards, for the repeats that shrink (UNIT-10); null
   /// before its first award.
   final XpHistory? xpHistory;
 
+  /// Whether it is on the field: deployed or carried.
   bool get onField => location is OnField;
 
   /// This unit with the values given changed; [clearCell], [clearMove],
   /// [clearWork] remove those.
   UnitState copyWith({
-    String? sectionId,
+    UnitOwner? owner,
     UnitType? type,
     SkillTree? tree,
     UnitXp? xp,
@@ -139,7 +187,7 @@ final class UnitState {
     bool clearObservation = false,
   }) => UnitState(
     id: id,
-    sectionId: sectionId ?? this.sectionId,
+    owner: owner ?? this.owner,
     type: type ?? this.type,
     tree: tree ?? this.tree,
     xp: xp ?? this.xp,
@@ -244,45 +292,14 @@ final class SectionState {
   );
 }
 
-/// {@template hq_state}
-/// A team's HQ: its [cell], its hit points, its own AP pool (HQ-14,
-/// HQ-22) and the end of its move, while it moves.
-/// {@endtemplate}
-final class HqState {
-  /// {@macro hq_state}
-  const new({
-    required this.cell,
-    required this.health,
-    required this.pool,
-    this.movingUntil,
-  });
-
-  /// Where it stands; its destination while it moves.
-  final CellRef cell;
-
-  /// Its hit points.
-  final Health health;
-
-  /// Its AP pool.
-  final ApPool pool;
-
-  /// The battle time its move ends, while it moves.
-  final Duration? movingUntil;
-
-  /// This HQ with [pool], paid for an action that does not move it.
-  HqState withPool(ApPool pool) =>
-      HqState(cell: cell, health: health, pool: pool, movingUntil: movingUntil);
-}
-
 /// {@template team_state}
-/// A team: its HQ, its HQ manager (HQ-05), the player who would manage it
+/// A team: its HQ manager (HQ-05), the player who would manage it
 /// had nobody delegated the role, and whether it is eliminated (HQ-18).
 /// {@endtemplate}
 final class TeamState {
   /// {@macro team_state}
   const new({
     required this.id,
-    required this.hq,
     this.managerAccountId,
     this.holderAccountId,
     this.eliminated = false,
@@ -290,9 +307,6 @@ final class TeamState {
 
   /// The team.
   final String id;
-
-  /// Its HQ.
-  final HqState hq;
 
   /// The account that manages its HQ; null until one of its players logs
   /// in (HQ-07, decision 220).
@@ -306,19 +320,9 @@ final class TeamState {
   /// Whether it is out of the battle.
   final bool eliminated;
 
-  /// This team with [hq] in place of its HQ.
-  TeamState withHq(HqState hq) => TeamState(
-    id: id,
-    hq: hq,
-    managerAccountId: managerAccountId,
-    holderAccountId: holderAccountId,
-    eliminated: eliminated,
-  );
-
   /// This team with [accountId] as its HQ manager, by delegation (HQ-05).
   TeamState withManager(String accountId) => TeamState(
     id: id,
-    hq: hq,
     managerAccountId: accountId,
     holderAccountId: holderAccountId,
     eliminated: eliminated,
@@ -328,7 +332,6 @@ final class TeamState {
   /// HQ (HQ-07, decision 227).
   TeamState withHolder(String accountId) => TeamState(
     id: id,
-    hq: hq,
     managerAccountId: accountId,
     holderAccountId: accountId,
     eliminated: eliminated,
@@ -337,7 +340,6 @@ final class TeamState {
   /// This team out of the battle (HQ-18).
   TeamState get out => TeamState(
     id: id,
-    hq: hq,
     managerAccountId: managerAccountId,
     holderAccountId: holderAccountId,
     eliminated: true,
@@ -555,8 +557,27 @@ final class BattleState {
     for (final unit in units.values)
       if (unit.location case Prisoner(:final captorSectionId)
           when captorSectionId == captor)
-        unit.id: unit.sectionId,
+        unit.id: unit.sectionId!,
   });
+
+  /// The team of [unit].
+  String teamOf(UnitState unit) => switch (unit.owner) {
+    SectionOwner(:final sectionId) => sections[sectionId]!.team,
+    TeamOwner(:final team) => team,
+  };
+
+  /// Whether [sectionId] holds [unit]'s own state and orders it, or its
+  /// team's manager does: a unit of the section, or of its team.
+  bool holds(String sectionId, UnitState unit) => switch (unit.owner) {
+    SectionOwner(sectionId: final owner) => owner == sectionId,
+    TeamOwner(:final team) => sections[sectionId]?.team == team,
+  };
+
+  /// The HQ of [team]: its one unit placed at its starting point (HQ-01,
+  /// `UnitLife.onePerTeam`); null once destroyed.
+  UnitState? hqOf(String team) => units.values
+      .where((unit) => unit.isOfTeam(team) && unit.type.life.onePerTeam)
+      .firstOrNull;
 
   /// This state with [unit] in place of the unit of its ID.
   BattleState withUnit(UnitState unit) =>

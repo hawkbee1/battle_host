@@ -43,7 +43,7 @@ final class ServerSections implements BattleListener {
   Duration get _now => battle.time;
 
   static bool _runs(UnitState? unit, BattleState state) =>
-      unit != null && state.sections[unit.sectionId]!.serverManaged;
+      unit != null && (state.sections[unit.sectionId]?.serverManaged ?? false);
 
   @override
   List<BattleEvent> hear(List<BattleEvent> events, BattleState before) {
@@ -97,12 +97,12 @@ final class ServerSections implements BattleListener {
   String? _target(UnitState unit) {
     final range = unit.weapon.weapon?.rangeM;
     if (range == null) return null;
-    final team = _state.sections[unit.sectionId]!.team;
+    final team = _state.teamOf(unit);
     String? nearest;
     var best = double.infinity;
     for (final other in _state.units.values) {
       if (other.location is! Deployed ||
-          _state.sections[other.sectionId]!.team == team ||
+          _state.teamOf(other) == team ||
           world.distanceM(unit.cell!, other.cell!) > range) {
         continue;
       }

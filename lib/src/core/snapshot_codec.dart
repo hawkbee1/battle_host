@@ -11,8 +11,9 @@ import 'package:battle_rules/battle_rules.dart';
 import 'package:battle_stats/battle_stats.dart' show SectionsLearned;
 
 /// The version of the snapshot format. A snapshot of another version is
-/// not read: a host restores only the snapshots of its own version.
-const snapshotVersion = 3;
+/// not read: a host restores only the snapshots of its own version. 4: the
+/// HQ is a unit, owned by its team (decision 265, Q-HQ-20).
+const snapshotVersion = 4;
 
 /// A battle restored from its snapshot's data: what the battle holds, and
 /// the wall time it started at.
@@ -174,7 +175,10 @@ _Json _state(BattleState state) => {
 
 _Json _unit(UnitState unit) => {
   'id': unit.id,
-  'section': unit.sectionId,
+  ...switch (unit.owner) {
+    SectionOwner(:final sectionId) => {'section': sectionId},
+    TeamOwner(:final team) => {'team': team},
+  },
   'type': unit.type.id,
   'tree': {
     for (final MapEntry(key: stat, value: steps) in unit.tree.steps.entries)
@@ -257,12 +261,6 @@ _Json _section(SectionState section) => {
 
 _Json _team(TeamState team) => {
   'id': team.id,
-  'hq': {
-    'cell': _cell(team.hq.cell),
-    'health': _health(team.hq.health),
-    'pool': _pool(team.hq.pool),
-    ..._maybeTime('movingUntil', team.hq.movingUntil),
-  },
   'manager': ?team.managerAccountId,
   'holder': ?team.holderAccountId,
   'eliminated': team.eliminated,
@@ -484,7 +482,10 @@ final class _Decoder {
     final history = unit.maybeItems('xpHistory');
     return UnitState(
       id: unit.text('id'),
-      sectionId: unit.text('section'),
+      owner: switch (unit.maybeText('team')) {
+        final team? => TeamOwner(team),
+        null => SectionOwner(unit.text('section')),
+      },
       type: _evolution.evolve(base, tree),
       tree: tree,
       xp: UnitXp(earned: xp.number('earned'), unspent: xp.number('unspent')),
@@ -572,15 +573,8 @@ final class _Decoder {
   );
 
   TeamState _team(_Reader team) {
-    final hq = team.item('hq');
     return TeamState(
       id: team.text('id'),
-      hq: HqState(
-        cell: hq.cell('cell'),
-        health: _health(hq.item('health')),
-        pool: _pool(hq.item('pool')),
-        movingUntil: hq.maybeTime('movingUntil'),
-      ),
       managerAccountId: team.maybeText('manager'),
       holderAccountId: team.maybeText('holder'),
       eliminated: team.flag('eliminated'),

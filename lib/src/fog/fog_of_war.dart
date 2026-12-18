@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:battle_host/src/core/battle.dart';
 import 'package:battle_host/src/core/battle_state.dart';
-import 'package:battle_host/src/orders/command_handler.dart' show hqId;
 import 'package:battle_host/src/orders/world.dart';
 import 'package:battle_pathfinding/battle_pathfinding.dart';
 import 'package:battle_rules/battle_rules.dart';
@@ -14,18 +13,14 @@ import 'package:battle_rules/battle_rules.dart';
 /// {@endtemplate}
 final class SectionSight {
   /// {@macro section_sight}
-  const new({required this.units, required this.hqs, required this.relics});
+  const new({required this.units, required this.relics});
 
-  /// The units it knows: its own, wherever they are, and the units on the
-  /// field of other sections, allies included, that one of its units sees,
-  /// or, for enemies, that a scout of its team reports through a radio in
-  /// range (UNIT-34, UNIT-36). Stored units are seen by nobody but their
-  /// own section (HQ-29).
+  /// The units it knows: its own, wherever they are, and its team's (the
+  /// HQ, MAP-49), and the units on the field of other sections, allies
+  /// included, that one of these sees, or, for enemies, that a scout of its
+  /// team reports through a radio in range (UNIT-34, UNIT-36). Stored units
+  /// are seen by nobody but their own section (HQ-29).
   final Set<String> units;
-
-  /// The teams whose HQ it knows: its own, and the enemy HQs one of its
-  /// units sees or a scout of its team reports.
-  final Set<String> hqs;
 
   /// The relics, position and owner: every section knows them (MAP-49), as
   /// it knows every team's victory countdown and the whole delta layer.
@@ -34,11 +29,12 @@ final class SectionSight {
 
 /// What a unit's sight depends on: where it stands on the field, if it
 /// does, and its sight values. A unit whose key changed is checked again.
+/// Its `owner` is its section, or `@team` for a unit its team owns.
 typedef _Key = ({
   CellRef? cell,
   bool target,
   bool flying,
-  String section,
+  String owner,
   String team,
   double visionRange,
   double bonus,
@@ -46,14 +42,13 @@ typedef _Key = ({
 });
 
 /// One unit as the fog last saw it: its key, how far it may see at most,
-/// and the units and HQs it sees, and the units that see it.
+/// the units it sees, and the units that see it.
 final class _Watch {
   new(this.key);
 
   _Key key;
   double reach = 0;
   final sees = <String>{};
-  final seesHq = <String>{};
   final seenBy = <String>{};
 }
 
@@ -64,11 +59,10 @@ final class _Watch {
 /// [reportingScouts].
 ///
 /// Units on the field see; carried units see from their transport but are
-/// not seen on their own (COMBAT-54, decision 235). A team's HQ sees too,
-/// `hq.sight_m` around it from the top of its hit volume, for every section
-/// of its team, whoever manages it (HQ-52, decisions 263, 264): it is
-/// watched like a unit, under its HQ's ID as its own section, but never a
-/// target (other sections see an HQ as an HQ).
+/// not seen on their own (COMBAT-54, decision 235). A unit its team owns,
+/// the HQ, sees like any other, for every section of its team, whoever
+/// manages it, and every section of its team knows it (HQ-52, MAP-49,
+/// decisions 263 to 265).
 /// A unit sees another with the vision rules of M4.5 and its effective
 /// stats: range, weather, forest, height, observe (MAP-26 to MAP-35,
 /// UNIT-34).
@@ -104,9 +98,6 @@ final class FogOfWar {
   final _watches = <String, _Watch>{};
   final _grid = <(int, int), Set<String>>{};
   final _members = <String, Set<String>>{};
-  final _hqs = <String, CellRef?>{};
-  final _hqWatches = <String>{};
-  final _hqSeenBy = <String, Set<String>>{};
   var _reporters = <String, Set<String>>{};
   final _sights = <String, SectionSight>{};
 
@@ -146,8 +137,7 @@ final class FogOfWar {
   /// the team, and artillery may fire at a position they see (COMBAT-12).
   Set<String> reportingScouts(String team) {
     final state = battle.state;
-    bool ofTeam(UnitState unit) =>
-        unit.onField && state.sections[unit.sectionId]!.team == team;
+    bool ofTeam(UnitState unit) => unit.onField && state.teamOf(unit) == team;
     final radios = [
       for (final unit in state.units.values)
         if (unit.type.role.relayRange != null && ofTeam(unit)) unit,
@@ -213,15 +203,11 @@ final class FogOfWar {
 
     final dirty = <String>{};
     final keys = <String, _Key>{
-      for (final unit in state.units.values) unit.id: _keyOf(unit, time),
-      for (final team in state.teams.values) hqId(team.id): _hqKeyOf(team),
+      for (final unit in state.units.values) unit.id: _keyOf(state, unit, time),
     };
     for (final id in _watches.keys.toList()) {
       if (!keys.containsKey(id)) _remove(id, stale);
     }
-    _hqWatches
-      ..clear()
-      ..addAll(state.teams.keys.map(hqId));
     for (final unit in state.units.values) {
       if (unit.observation case final observation?) {
         for (final at in [observation.startedAt, observation.endsAt]) {
@@ -236,15 +222,15 @@ final class FogOfWar {
       if (watch == null) {
         _watches[id] = _Watch(key);
         _place(id, key);
-        stale.add(key.section);
+        _owners(key, stale);
         dirty.add(id);
       } else if (all || watch.key != key) {
         _drop(id, stale);
         _unplace(id, watch.key);
-        stale.add(watch.key.section);
+        _owners(watch.key, stale);
         watch.key = key;
         _place(id, key);
-        stale.add(key.section);
+        _owners(key, stale);
         dirty.add(id);
       }
     }
@@ -259,19 +245,6 @@ final class FogOfWar {
       }
     }
 
-    final movedHqs = <String>{};
-    for (final MapEntry(key: team, value: hq) in state.teams.entries) {
-      final cell = hq.eliminated ? null : hq.hq.cell;
-      if (all || !_hqs.containsKey(team) || _hqs[team] != cell) {
-        for (final observer in _hqSeenBy.remove(team) ?? const <String>{}) {
-          _watches[observer]!.seesHq.remove(team);
-          _seen(observer, stale);
-        }
-        _hqs[team] = cell;
-        movedHqs.add(team);
-      }
-    }
-
     for (final id in dirty) {
       final watch = _watches[id]!;
       final cell = watch.key.cell;
@@ -279,49 +252,39 @@ final class FogOfWar {
       for (final other in _around(cell, watch.reach)) {
         if (other != id) _check(id, other, stale);
       }
-      for (final team in _hqs.keys) {
-        _checkHq(id, team, stale);
-      }
       if (!watch.key.target) continue;
       for (final observer in _around(cell, _reachMax)) {
         if (!dirty.contains(observer)) _check(observer, id, stale);
       }
     }
-    for (final team in movedHqs) {
-      final cell = _hqs[team];
-      if (cell == null) continue;
-      for (final observer in _around(cell, _reachMax)) {
-        if (!dirty.contains(observer)) _checkHq(observer, team, stale);
-      }
-    }
     stale.forEach(_sights.remove);
   }
 
-  _Key _keyOf(UnitState unit, Duration time) => (
+  _Key _keyOf(BattleState state, UnitState unit, Duration time) => (
     cell: unit.onField ? unit.cell : null,
     target: unit.location is Deployed,
     flying: unit.flying,
-    section: unit.sectionId,
-    team: _teamOfSection(unit.sectionId),
+    owner: unit.sectionId ?? _teamKey(state.teamOf(unit)),
+    team: state.teamOf(unit),
     visionRange: unit.type.stats.visionRange,
     bonus: unit.observation?.bonusAt(time) ?? 0,
     heightM: unit.type.hitBox.height,
   );
 
-  /// The HQ of [team] as an observer for every section of the team (HQ-52,
-  /// decision 264), under its HQ's ID; it sees nothing once eliminated.
-  _Key _hqKeyOf(TeamState team) {
-    final hq = battle.settings.hq;
-    return (
-      cell: team.eliminated ? null : team.hq.cell,
-      target: false,
-      flying: false,
-      section: hqId(team.id),
-      team: team.id,
-      visionRange: hq.sightM,
-      bonus: 0,
-      heightM: hq.hitBox.height,
-    );
+  /// The owner key of the units [team] owns: no section ID starts with `@`.
+  static String _teamKey(String team) => '@$team';
+
+  /// Whether [key] is of a unit its team owns.
+  static bool _teamOwned(_Key key) => key.owner == _teamKey(key.team);
+
+  /// The sections whose sets [key]'s unit is in, as their own: its
+  /// section, or every section of its team (MAP-49).
+  void _owners(_Key key, Set<String> stale) {
+    if (_teamOwned(key)) {
+      stale.addAll(_sectionsOf(key.team));
+    } else {
+      stale.add(key.owner);
+    }
   }
 
   /// The farthest [key] may see: its effective vision on the line most in
@@ -345,7 +308,9 @@ final class FogOfWar {
     if (from == null ||
         to == null ||
         !target.key.target ||
-        observer.key.section == target.key.section ||
+        observer.key.owner == target.key.owner ||
+        // Its team always knows a unit it owns (MAP-49).
+        (_teamOwned(target.key) && observer.key.team == target.key.team) ||
         world.distanceM(from, to) > observer.reach) {
       return;
     }
@@ -357,28 +322,6 @@ final class FogOfWar {
     )) {
       observer.sees.add(targetId);
       target.seenBy.add(observerId);
-      _seen(observerId, stale);
-    }
-  }
-
-  void _checkHq(String observerId, String team, Set<String> stale) {
-    final observer = _watches[observerId]!;
-    final from = observer.key.cell;
-    final to = _hqs[team];
-    if (from == null ||
-        to == null ||
-        observer.key.team == team ||
-        world.distanceM(from, to) > observer.reach) {
-      return;
-    }
-    if (_sees(
-      observer.key,
-      to,
-      flying: false,
-      heightM: battle.settings.hq.hitBox.height,
-    )) {
-      observer.seesHq.add(team);
-      (_hqSeenBy[team] ??= {}).add(observerId);
       _seen(observerId, stale);
     }
   }
@@ -406,33 +349,27 @@ final class FogOfWar {
   }
 
   /// What [observerId] sees changed: its section's set, and every section
-  /// of its team when it reports or is the team's HQ.
+  /// of its team when it reports or its team owns it.
   void _seen(String observerId, Set<String> stale) {
     final key = _watches[observerId]!.key;
-    stale.add(key.section);
-    final team = key.team;
-    if (_hqWatches.contains(observerId) ||
-        (_reporters[team]?.contains(observerId) ?? false)) {
-      stale.addAll(_sectionsOf(team));
+    _owners(key, stale);
+    if (_reporters[key.team]?.contains(observerId) ?? false) {
+      stale.addAll(_sectionsOf(key.team));
     }
   }
 
   /// Forgets what [id] sees and who sees it.
   void _drop(String id, Set<String> stale) {
     final watch = _watches[id]!;
-    if (watch.sees.isNotEmpty || watch.seesHq.isNotEmpty) _seen(id, stale);
+    if (watch.sees.isNotEmpty) _seen(id, stale);
     for (final target in watch.sees) {
       _watches[target]!.seenBy.remove(id);
-    }
-    for (final team in watch.seesHq) {
-      _hqSeenBy[team]!.remove(id);
     }
     for (final observer in watch.seenBy) {
       _watches[observer]!.sees.remove(id);
       _seen(observer, stale);
     }
     watch.sees.clear();
-    watch.seesHq.clear();
     watch.seenBy.clear();
   }
 
@@ -440,20 +377,20 @@ final class FogOfWar {
     final watch = _watches[id]!;
     _drop(id, stale);
     _unplace(id, watch.key);
-    stale.add(watch.key.section);
+    _owners(watch.key, stale);
     _watches.remove(id);
   }
 
   (int, int) _square(CellRef cell) => (cell.x ~/ _bucket, cell.y ~/ _bucket);
 
   void _place(String id, _Key key) {
-    (_members[key.section] ??= {}).add(id);
+    (_members[key.owner] ??= {}).add(id);
     final cell = key.cell;
     if (cell != null) (_grid[_square(cell)] ??= {}).add(id);
   }
 
   void _unplace(String id, _Key key) {
-    _members[key.section]!.remove(id);
+    _members[key.owner]!.remove(id);
     final cell = key.cell;
     if (cell != null) _grid[_square(cell)]!.remove(id);
   }
@@ -507,12 +444,10 @@ final class FogOfWar {
 
   SectionSight _build(String sectionId) {
     final team = _teamOfSection(sectionId);
-    final units = <String>{...?_members[sectionId]};
-    final hqs = <String>{team};
-    for (final id in [...?_members[sectionId], hqId(team)]) {
-      final watch = _watches[id]!;
-      units.addAll(watch.sees);
-      hqs.addAll(watch.seesHq);
+    final own = {...?_members[sectionId], ...?_members[_teamKey(team)]};
+    final units = <String>{...own};
+    for (final id in own) {
+      units.addAll(_watches[id]!.sees);
     }
     for (final id in _reporters[team]!) {
       final watch = _watches[id]!;
@@ -521,11 +456,9 @@ final class FogOfWar {
           units.add(target);
         }
       }
-      hqs.addAll(watch.seesHq);
     }
     return SectionSight(
       units: Set.unmodifiable(units),
-      hqs: Set.unmodifiable(hqs),
       relics: Set.unmodifiable(_state!.relics.keys),
     );
   }

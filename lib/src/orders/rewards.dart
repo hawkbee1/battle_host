@@ -53,7 +53,7 @@ final class Rewards implements BattleListener {
           );
           final at = world.pointOf(world.cellOf(cells.first)!);
           _award(builder.id, RoleActionXp(FromBuild(xM: at.x, yM: at.y)));
-          _pay(builder.sectionId, const ConstructionEarning());
+          _pay(builder, const ConstructionEarning());
         case Repaired(:final targetId):
           final repairer = before.units.values.firstWhere(
             (unit) =>
@@ -63,7 +63,7 @@ final class Rewards implements BattleListener {
         case UnitHealed(:final unitId, :final targetId):
           final healer = _state.units[unitId]!;
           _award(unitId, RoleActionXp(FromTarget(targetId)));
-          _pay(healer.sectionId, HealEarning(healer.type));
+          _pay(healer, HealEarning(healer.type));
         case RelicCaptured(:final relicId, :final team):
           // UNIT-07, decision 179: shared by the AP each unit put in.
           final pot = _filledPot(relicId, team, events, before);
@@ -74,7 +74,7 @@ final class Rewards implements BattleListener {
         case BattleEnded(:final winner):
           // UNIT-11: every unit of the winning team.
           for (final unit in _state.units.values.toList()) {
-            if (_state.sections[unit.sectionId]!.team == winner) {
+            if (_state.teamOf(unit) == winner) {
               _gain(unit.id, _xp.victoryXp);
             }
           }
@@ -107,28 +107,32 @@ final class Rewards implements BattleListener {
   }
 
   void _attacked(Attacked attack, BattleState before) {
-    final attackerXp = before.units[attack.attackerId]!.xp.earned;
+    final attacker = before.units[attack.attackerId]!;
+    final attackerXp = attacker.xp.earned;
     for (final impact in attack.impacts) {
       final out = impact.result != ImpactResult.damaged;
       // Decision 201: the shot that kills, or destroys an HQ, earns its kill
       // unshrunk by its own hit.
       final history = _state.units[attack.attackerId]?.xpHistory ?? XpHistory();
-      if (impact.targetType == 'hq') {
+      final target = before.units[impact.targetId]!;
+      // Decision 224: a hit on a team's one unit, its HQ, and its
+      // destruction.
+      if (target.type.life.onePerTeam) {
         _award(
           attack.attackerId,
           HqHitXp(hqId: impact.targetId, friendly: impact.friendly),
         );
-        _pay(attack.sectionId, HqHitEarning(own: impact.friendly));
+        _pay(attacker, HqHitEarning(own: impact.friendly));
         if (!out) continue;
         _award(
           attack.attackerId,
           HqDestroyedXp(hqId: impact.targetId, friendly: impact.friendly),
           history: history,
         );
-        _pay(attack.sectionId, HqDestroyedEarning(own: impact.friendly));
+        _pay(attacker, HqDestroyedEarning(own: impact.friendly));
         continue;
       }
-      final targetXp = before.units[impact.targetId]!.xp.earned;
+      final targetXp = target.xp.earned;
       _award(
         attack.attackerId,
         HitXp(
@@ -138,7 +142,7 @@ final class Rewards implements BattleListener {
           friendly: impact.friendly,
         ),
       );
-      _pay(attack.sectionId, HitEarning(ally: impact.friendly));
+      _pay(attacker, HitEarning(ally: impact.friendly));
       if (!out) continue;
       _award(
         attack.attackerId,
@@ -151,17 +155,19 @@ final class Rewards implements BattleListener {
         history: history,
       );
       if (impact.result == ImpactResult.killed) {
-        _pay(attack.sectionId, KillEarning(ally: impact.friendly));
+        _pay(attacker, KillEarning(ally: impact.friendly));
       }
     }
   }
 
   /// Gives [unitId] the XP of [event], less its section's share (UNIT-14),
   /// priced against its awards [history] (its own by default) and added to
-  /// its own. A unit that died of its own shot earns nothing.
+  /// its own. A unit that died of its own shot earns nothing, nor does a
+  /// unit its team owns, the HQ (Q-HQ-17).
   void _award(String unitId, XpEvent event, {XpHistory? history}) {
     final unit = _state.units[unitId];
-    if (unit == null) return;
+    final section = _state.sections[unit?.sectionId];
+    if (unit == null || section == null) return;
     final award = _xp.earn(
       event,
       history: unit.xpHistory ?? XpHistory(),
@@ -171,7 +177,6 @@ final class Rewards implements BattleListener {
         ? award
         : _xp.earn(event, history: history, at: battle.time);
     final split = _xp.split(priced.xp);
-    final section = _state.sections[unit.sectionId]!;
     battle.change(
       (state) => state
           .withUnit(
@@ -184,12 +189,13 @@ final class Rewards implements BattleListener {
     );
   }
 
-  /// Gives [unitId] [xp] that no repeat shrinks, less its section's share.
+  /// Gives [unitId] [xp] that no repeat shrinks, less its section's share;
+  /// nothing to a unit its team owns (Q-HQ-17).
   void _gain(String unitId, double xp) {
     final unit = _state.units[unitId];
-    if (unit == null) return;
+    final section = _state.sections[unit?.sectionId];
+    if (unit == null || section == null) return;
     final split = _xp.split(xp);
-    final section = _state.sections[unit.sectionId]!;
     battle.change(
       (state) => state
           .withUnit(unit.copyWith(xp: unit.xp.gained(split.unit)))
@@ -197,10 +203,12 @@ final class Rewards implements BattleListener {
     );
   }
 
-  void _pay(String sectionId, Earning earning) {
+  /// Pays [earning] to the section of [unit]; a unit its team owns earns
+  /// none (Q-HQ-17).
+  void _pay(UnitState unit, Earning earning) {
     final amount = _money.earned(earning);
-    if (amount == 0) return;
-    final section = _state.sections[sectionId]!;
+    final section = _state.sections[unit.sectionId];
+    if (amount == 0 || section == null) return;
     battle.change(
       (state) =>
           state.withSection(section.withWallet(money: section.money + amount)),
@@ -214,8 +222,9 @@ final class Rewards implements BattleListener {
     if (identical(before.units, _state.units)) return;
     final losers = <String>{};
     for (final unit in before.units.values) {
-      if (_state.units[unit.id]?.sectionId != unit.sectionId) {
-        losers.add(unit.sectionId);
+      if (unit.sectionId case final section?
+          when _state.units[unit.id]?.sectionId != section) {
+        losers.add(section);
       }
     }
     if (losers.isEmpty) return;
@@ -267,13 +276,13 @@ final class StorageLocks implements BattleListener {
     final state = battle.state;
     final fielded = {
       for (final unit in before.units.values)
-        if (unit.onField && unit.type.storable) unit.sectionId,
+        if (unit.onField && unit.type.life.storable) ?unit.sectionId,
     };
     if (fielded.isEmpty) return const [];
     final units = <String, List<(UnitType, UnitLocation)>>{};
     for (final unit in state.units.values) {
-      if (fielded.contains(unit.sectionId)) {
-        (units[unit.sectionId] ??= []).add((unit.type, unit.location));
+      if (unit.sectionId case final section? when fielded.contains(section)) {
+        (units[section] ??= []).add((unit.type, unit.location));
       }
     }
     final locked = <BattleEvent>[];

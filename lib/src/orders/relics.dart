@@ -64,7 +64,7 @@ final class Relics implements BattleListener {
   void _putRelic(RelicState relic) =>
       battle.change((state) => state.withRelic(relic));
 
-  String _teamOf(UnitState unit) => _state.sections[unit.sectionId]!.team;
+  String _teamOf(UnitState unit) => _state.teamOf(unit);
 
   @override
   List<BattleEvent> hear(List<BattleEvent> events, BattleState before) {
@@ -76,20 +76,14 @@ final class Relics implements BattleListener {
           final relic = _state.relics[relicId]!;
           _putRelic(relic.copyWith(pushers: {...relic.pushers, unitId}));
           more.addAll(_startPush(relicId));
-        case Attacked(:final impacts):
-          for (final impact in impacts) {
-            if (impact.targetType == 'hq' &&
-                impact.result == ImpactResult.killed) {
-              more.addAll(
-                _eliminate(
-                  impact.targetId.substring(3),
-                  EliminationCause.hqDestroyed,
-                ),
-              );
-            }
-          }
         case _:
           break;
+      }
+    }
+    // HQ-18: a team whose HQ was destroyed, shot or crushed, is out.
+    for (final team in before.teams.keys) {
+      if (before.hqOf(team) != null && _state.hqOf(team) == null) {
+        more.addAll(_eliminate(team, EliminationCause.hqDestroyed));
       }
     }
     return [...more, ..._pushersMoved(before), ..._capturesLost()];
@@ -391,7 +385,9 @@ final class Relics implements BattleListener {
       );
     }
     for (final team in _state.teams.values) {
-      if (!team.eliminated && cells.contains(team.hq.cell)) {
+      final hq = _state.hqOf(team.id);
+      if (hq != null && cells.contains(hq.cell)) {
+        battle.change((state) => state.withoutUnit(hq.id));
         events.addAll(_eliminate(team.id, EliminationCause.hqLostWithBridge));
       }
     }
@@ -468,7 +464,9 @@ final class Relics implements BattleListener {
     battle.change((state) => state.withTeam(state.teams[team]!.out));
     final events = <BattleEvent>[];
     for (final unit in _state.units.values.toList()) {
-      if (_teamOf(unit) != team || !unit.onField) continue;
+      if (_teamOf(unit) != team || !unit.onField || !unit.type.life.storable) {
+        continue;
+      }
       battle.change(
         (state) => state.withUnit(
           unit.copyWith(

@@ -1,7 +1,6 @@
 import 'package:battle_host/src/core/battle.dart';
 import 'package:battle_host/src/core/battle_state.dart';
 import 'package:battle_host/src/fog/fog_of_war.dart';
-import 'package:battle_host/src/orders/command_handler.dart' show hqId;
 import 'package:battle_host/src/stream/section_views.dart';
 import 'package:battle_protocol/battle_protocol.dart';
 import 'package:battle_rules/battle_rules.dart' show Deployed;
@@ -21,10 +20,8 @@ final class _Sent {
 
   final String sectionId;
   Set<String> units = {};
-  Set<String> hqs = {};
   final positions = <String, Position?>{};
   final own = <String, UnitView>{};
-  final hqViews = <String, HqView>{};
   final relics = <String, RelicView>{};
   SectionPrivate? section;
   String weather = '';
@@ -94,15 +91,11 @@ final class UpdateStream {
     final view = views.whole(sectionId, sight);
     _subscribers[subscriber] = sent
       ..units = {...sight.units}
-      ..hqs = {...sight.hqs}
       ..section = view.section
       ..weather = view.weather;
     for (final unit in view.units) {
       sent.positions[unit.unitId] = unit.position;
       if (unit.private != null) sent.own[unit.unitId] = unit;
-    }
-    for (final hq in view.hqs) {
-      sent.hqViews[hq.team] = hq;
     }
     for (final relic in view.relics) {
       sent.relics[relic.relicId] = relic;
@@ -168,12 +161,10 @@ final class UpdateStream {
       final before = _seen[id];
       _seen[id] = sight;
       if (_heard.isEmpty) continue;
-      bool knows(String unit) => unit.startsWith('hq-')
-          ? sight.hqs.contains(unit.substring(3)) ||
-                (before?.hqs.contains(unit.substring(3)) ?? false)
-          : sight.units.contains(unit) ||
-                (before?.units.contains(unit) ?? false) ||
-                !_isUnit(unit);
+      bool knows(String unit) =>
+          sight.units.contains(unit) ||
+          (before?.units.contains(unit) ?? false) ||
+          !_isUnit(unit);
       for (final (at, entry) in _heard.indexed) {
         final position = _positions[at];
         if (position == null) continue;
@@ -217,7 +208,6 @@ final class UpdateStream {
     final sectionId = sent.sectionId;
     final sight = _fog.of(sectionId);
     final known = {...sent.units, ...sight.units};
-    final knownHqs = {...sent.hqs, ...sight.hqs};
     final appeared = <UnitView>[];
     final moved = <UnitPosition>[];
     final ownUnits = <UnitView>[];
@@ -245,22 +235,8 @@ final class UpdateStream {
       sent.positions.remove(id);
       sent.own.remove(id);
     }
-    final (events, bursts, fired, unseenHits) = _events(
-      sectionId,
-      known,
-      knownHqs,
-    );
+    final (events, bursts, fired, unseenHits) = _events(sectionId, known);
     final section = views.section(sectionId);
-    final hqs = <HqView>[
-      for (final team in sight.hqs)
-        if (views.hq(team, sectionId) case final hq
-            when hq != sent.hqViews[team])
-          hq,
-    ];
-    final hqsGone = [
-      for (final team in sent.hqs)
-        if (!sight.hqs.contains(team)) team,
-    ];
     final relics = <RelicView>[
       for (final relic in state.relics.values)
         if (views.relic(relic, sectionId) case final view
@@ -279,19 +255,12 @@ final class UpdateStream {
       fired: fired,
       ownUnits: ownUnits,
       section: section == sent.section ? null : section,
-      hqs: hqs,
-      hqsGone: hqsGone,
       relics: relics,
     );
     sent
       ..units = {...sight.units}
-      ..hqs = {...sight.hqs}
       ..section = section
       ..weather = state.weather;
-    for (final hq in hqs) {
-      sent.hqViews[hq.team] = hq;
-    }
-    hqsGone.forEach(sent.hqViews.remove);
     for (final relic in relics) {
       sent.relics[relic.relicId] = relic;
     }
@@ -306,12 +275,9 @@ final class UpdateStream {
   (List<BattleEvent>, List<Burst>, List<Fired>, List<UnseenHit>) _events(
     String sectionId,
     Set<String> known,
-    Set<String> knownHqs,
   ) {
     final team = battle.state.sections[sectionId]!.team;
-    bool knows(String id) => id.startsWith('hq-')
-        ? knownHqs.contains(id.substring(3))
-        : known.contains(id) || !_isUnit(id);
+    bool knows(String id) => known.contains(id) || !_isUnit(id);
     final events = <BattleEvent>[];
     final shots = <String, List<Attacked>>{};
     final unknown = <String, List<Attacked>>{};
@@ -406,13 +372,19 @@ final class UpdateStream {
   }
 
   /// Whether [id] names a unit of the battle, now or at the last flush;
-  /// other targets are HQs and objects of the world.
+  /// other targets are objects of the world.
   bool _isUnit(String id) =>
       battle.state.units.containsKey(id) || _before.units.containsKey(id);
 
-  /// The section of the unit [id], now or at the last flush.
-  String? _sectionOf(String id) =>
-      (battle.state.units[id] ?? _before.units[id])?.sectionId;
+  /// Whether [sectionId] holds the unit [id]'s own state, now or at the
+  /// last flush: its section's, or its team's for a unit its team owns.
+  bool _holds(String sectionId, String id) => switch (battle.state.units[id]) {
+    final unit? => battle.state.holds(sectionId, unit),
+    null => switch (_before.units[id]) {
+      final unit? => _before.holds(sectionId, unit),
+      null => false,
+    },
+  };
 
   /// Who sees [event], per event type: its own section only (orders, the
   /// unit's actions, purchases, storage), every section (relics, the
@@ -428,6 +400,8 @@ final class UpdateStream {
   ) {
     _Visibility mine(String? section) =>
         section == sectionId ? _Visibility.shown : _Visibility.hidden;
+    _Visibility held(String unitId) =>
+        _holds(sectionId, unitId) ? _Visibility.shown : _Visibility.hidden;
     _Visibility seen(Iterable<String> ids) =>
         ids.every(knows) ? _Visibility.shown : _Visibility.hidden;
     _Visibility offer(int offerId) {
@@ -450,7 +424,6 @@ final class UpdateStream {
       WeaponPickedUp(:final unitId) ||
       Repaired(targetId: final unitId) => seen([unitId]),
       UnitHealed(:final unitId, :final targetId) => seen([unitId, targetId]),
-      HqHealed(:final team, :final targetId) => seen([hqId(team), targetId]),
       WeaponSwapped(:final unitId) ||
       TimeOnlyStarted(:final unitId) ||
       Embarked(:final unitId) ||
@@ -465,7 +438,7 @@ final class UpdateStream {
       UnitStored(:final unitId) ||
       RecallBegan(:final unitId) ||
       UnitDeployed(:final unitId) ||
-      NodePurchased(:final unitId) => mine(_sectionOf(unitId)),
+      NodePurchased(:final unitId) => held(unitId),
       SectionLocked(:final sectionId) ||
       UnitPurchased(:final sectionId) ||
       WeaponPurchased(:final sectionId) ||
@@ -504,7 +477,7 @@ final class UpdateStream {
     return cell != null &&
             battle.state.units.values.any(
               (unit) =>
-                  unit.sectionId == sectionId &&
+                  battle.state.holds(sectionId, unit) &&
                   unit.location is Deployed &&
                   _fog.seesGround(unit, cell),
             )

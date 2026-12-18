@@ -45,7 +45,7 @@ void main() {
       );
 
       expect(
-        battle.state.teams.values.map((team) => team.hq.cell),
+        battle.state.teams.keys.map((team) => battle.state.hqOf(team)!.cell),
         map.host.hqStarts[5],
       );
       expect(

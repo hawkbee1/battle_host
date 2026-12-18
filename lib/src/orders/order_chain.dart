@@ -138,8 +138,9 @@ final class SenderCheck implements OrderCheck {
 
 /// {@template right_check}
 /// The second link: a unit order is for a unit of the sender's section on
-/// the field (AI-01); the HQ moves and heals on its manager's orders
-/// only (HQ-09, HQ-10, HQ-50); only the server tells that a player logs in
+/// the field (AI-01), or for a unit of its team that the sender manages:
+/// the HQ moves and heals on its manager's orders only (HQ-09, HQ-10,
+/// HQ-50, decision 265); only the server tells that a player logs in
 /// (decision 220) and admits a newcomer's section (SOC-30).
 /// {@endtemplate}
 final class RightCheck implements OrderCheck {
@@ -159,9 +160,16 @@ final class RightCheck implements OrderCheck {
       case UnitOrder(:final unitId):
         final unit = context.state.units[unitId];
         if (unit == null) return const RightRefused(RightProblem.unknownUnit);
-        if (unit.sectionId != section.id) {
-          return const RightRefused(RightProblem.notYourUnit);
-        }
+        final refusal = switch (unit.owner) {
+          SectionOwner(:final sectionId) when sectionId == section.id => null,
+          TeamOwner(:final team) when team == section.team =>
+            context.state.teams[team]!.managerAccountId ==
+                    context.command.sender.accountId
+                ? null
+                : const RightRefused(RightProblem.notManager),
+          _ => const RightRefused(RightProblem.notYourUnit),
+        };
+        if (refusal != null) return refusal;
         // A stored unit deploys and buys tree nodes (HQ-33, UNIT-18).
         if (!unit.onField &&
             context.command.order is! Deploy &&
@@ -169,11 +177,6 @@ final class RightCheck implements OrderCheck {
           return const RightRefused(RightProblem.notOnField);
         }
         context.unit = unit;
-      case MoveHq() || HqHeal():
-        final manager = context.state.teams[section.team]!.managerAccountId;
-        if (manager != context.command.sender.accountId) {
-          return const RightRefused(RightProblem.notManager);
-        }
       case EnterBattle():
         if (context.command.origin != Origin.server) {
           return const RightRefused(RightProblem.notServer);
@@ -207,7 +210,7 @@ final class RulesCheck implements OrderCheck {
 }
 
 /// {@template ap_check}
-/// The last link: an order that costs more AP than the unit or the HQ has
+/// The last link: an order that costs more AP than the unit has
 /// now is refused (COMBAT-06, HQ-14, decision 245); no order waits for AP.
 /// {@endtemplate}
 final class ApCheck implements OrderCheck {

@@ -267,7 +267,7 @@ void main() {
       expect(battle.settings.testUnits, isTrue);
       expect(battle.settings.ap.max, planData.battle.ap.max);
       expect(battle.state.units['c-1']!.pool.recoveryDelayS, 1);
-      expect(battle.state.teams['team-1']!.hq.pool.recoveryDelayS, 1);
+      expect(battle.state.units[hqId('team-1')]!.pool.recoveryDelayS, 1);
     });
 
     test('COMBAT-02 a battle recovered from its snapshot keeps its own '

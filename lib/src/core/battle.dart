@@ -185,8 +185,9 @@ final class BattleMemento {
 final class Battle {
   /// {@macro battle}
   ///
-  /// Starts the battle of [setup] on [map]: the HQs at the map's starting
-  /// points for that many teams (HQ-01), the relics at theirs (RELIC-02),
+  /// Starts the battle of [setup] on [map]: each team's HQ, the unit type
+  /// with one per team, deployed at the map's starting point for that many
+  /// teams (HQ-01, decision 265), the relics at theirs (RELIC-02),
   /// every unit in storage with full AP and HP and base morale (UNIT-31,
   /// decision 212), playing its evolved type (UNIT-18).
   ///
@@ -211,19 +212,25 @@ final class Battle {
     final units = <String, UnitState>{};
     final sections = <String, SectionState>{};
     final teams = <String, TeamState>{};
+    final hq = definitions.units.unitTypes.values.singleWhere(
+      (type) => type.life.onePerTeam,
+    );
     for (final (index, team) in setup.teams.indexed) {
       _unique(teams, team.id, 'team');
-      teams[team.id] = TeamState(
-        id: team.id,
-        hq: HqState(
-          cell: starts[index],
-          health: Health.full(settings.hq.hp),
-          pool: ApPool.full(
-            max: settings.hq.apMax,
-            recoveryDelayS: settings.ap.recoveryDelayS,
-            at: Duration.zero,
-          ),
-        ),
+      teams[team.id] = TeamState(id: team.id);
+      final start = war.atBattleStart(hq);
+      units[hqId(team.id)] = UnitState(
+        id: hqId(team.id),
+        owner: TeamOwner(team.id),
+        type: hq,
+        tree: SkillTree(),
+        xp: const UnitXp(),
+        location: const Deployed(),
+        pool: start.pool,
+        health: start.health,
+        morale: start.morale,
+        weapon: WeaponState.forNewUnit(hq, definitions.combat),
+        cell: starts[index],
       );
       for (final section in team.sections) {
         _unique(sections, section.id, 'section');
@@ -272,7 +279,7 @@ final class Battle {
     final check = ServerFireCheck(settings.serverManaged)
         .nextAfter(Duration.zero);
     for (final unit in units.values) {
-      if (sections[unit.sectionId]!.serverManaged) {
+      if (sections[unit.sectionId]?.serverManaged ?? false) {
         battle.schedule(check, ServerCheck(unit.id));
       }
     }
@@ -390,7 +397,7 @@ final class Battle {
           );
     return UnitState(
       id: unit.id,
-      sectionId: sectionId,
+      owner: SectionOwner(sectionId),
       type: type,
       tree: tree,
       xp: unit.xp,
@@ -465,9 +472,6 @@ final class Battle {
 
   /// The AP of [unitId] at [time] (COMBAT-01, COMBAT-02).
   double apOf(String unitId) => _state.units[unitId]!.pool.apAt(_time);
-
-  /// The AP of [team]'s HQ at [time] (HQ-14).
-  double hqApOf(String team) => _state.teams[team]!.hq.pool.apAt(_time);
 
   /// Makes the change [change] to the state, at [time].
   void change(BattleState Function(BattleState state) change) =>

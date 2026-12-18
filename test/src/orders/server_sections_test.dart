@@ -36,8 +36,10 @@ void main() {
   ];
 
   /// Takes every unit of team 1 off the field.
+  /// Stores team one's units and takes away its HQ, which is never stored
+  /// and stands within range on this small map: no enemy is left in range.
   void storeTeamOne() => f.battle.change((state) {
-    var next = state;
+    var next = state.withoutUnit(hqId('team-1'));
     for (final unit in state.units.values) {
       if (unit.sectionId == 's-1') {
         next = next.withUnit(
@@ -207,7 +209,10 @@ void main() {
     test('a unit that left its section or died has no check after the one '
         'due', () {
       f
-        ..changeUnit('soldier-2', (unit) => unit.copyWith(sectionId: 's-1'))
+        ..changeUnit(
+          'soldier-2',
+          (unit) => unit.copyWith(owner: const SectionOwner('s-1')),
+        )
         ..battle.change((state) => state.withoutUnit('soldier-3'))
         ..wait(checks);
 
@@ -218,7 +223,10 @@ void main() {
         'the next check of the battle', () {
       f.wait(const Duration(minutes: 5));
       final before = f.battle.state;
-      f.changeUnit('soldier-1', (unit) => unit.copyWith(sectionId: 's-2'));
+      f.changeUnit(
+        'soldier-1',
+        (unit) => unit.copyWith(owner: const SectionOwner('s-2')),
+      );
       const turned = Attacked(
         attackerId: 'commander-2',
         sectionId: 's-2',

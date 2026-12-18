@@ -233,219 +233,249 @@ void main() {
       expect(hostEvents().single, isA<StructureBuilt>());
     });
 
-    test('HQ-10 the manager moves the HQ', () {
-      final free = eventsOf(
-        MoveHq(to: centreOf(f.battle, const CellRef(1, 0))),
-      );
-      expect(free.single, isA<MoveStarted>());
-      expect(f.battle.state.teams['team-1']!.hq.cell, const CellRef(1, 0));
-      expect(
-        refusalOf(MoveHq(to: Position.metres(-5, 5, 10))),
-        equals('off_map'),
-      );
-    });
-
-    group('HQ-50 the HQ heals', () {
-      final hq = planData.battle.hq;
+    group('the HQ, a unit of its team (decision 265)', () {
+      final hq = hqId('team-1');
+      final heal = planData.units.unitTypes['hq']!.role.heal!;
       const near = CellRef(0, 1);
 
-      test('a unit of its team in range, from its own AP, for no money', () {
-        hurt('soldier-1', 50);
-        place('soldier-1', near);
-        final money = f.battle.state.sections['s-1']!.money;
+      UnitState hqUnit() => f.unit(hq);
 
-        expect(
-          eventsOf(const HqHeal(targetId: 'soldier-1')),
-          equals([
-            HqHealed(team: 'team-1', targetId: 'soldier-1', hp: 50 + hq.heal),
-          ]),
-        );
-        expect(f.unit('soldier-1').health.current, 50 + hq.heal);
-        expect(
-          f.battle.state.teams['team-1']!.hq.pool.apAt(f.battle.time),
-          closeTo(hq.apMax - hq.healAp, 1e-6),
-        );
-        expect(f.battle.state.sections['s-1']!.money, money);
-      });
-
-      test('a unit beyond hq.heal_range_m is refused', () {
-        place('soldier-1', const CellRef(0, 9));
-
-        expect(refusalOf(const HqHeal(targetId: 'soldier-1')), 'too_far');
-      });
-
-      test('a unit on another surface is refused', () {
-        place('soldier-1', const CellRef(0, 1, surface: 'sky'));
-
-        expect(refusalOf(const HqHeal(targetId: 'soldier-1')), 'too_far');
-      });
-
-      test('an enemy, an HQ and an unknown target are refused', () {
-        place('soldier-2', near);
-
-        expect(
-          refusalOf(const HqHeal(targetId: 'soldier-2')),
-          'target_not_friendly',
-        );
-        expect(refusalOf(HqHeal(targetId: hqId('team-1'))), 'target_is_hq');
-        expect(refusalOf(const HqHeal(targetId: 'nobody')), 'unknown_target');
-        expect(
-          refusalOf(const HqHeal(targetId: 'hq-nobody')),
-          'unknown_target',
-        );
-      });
-
-      test('a pool short of hq.heal_ap is refused until it recovers', () {
-        place('soldier-1', near);
-        final team = f.battle.state.teams['team-1']!;
-        f.battle.change(
-          (state) => state.withTeam(
-            team.withHq(
-              HqState(
-                cell: team.hq.cell,
-                health: team.hq.health,
-                pool: team.hq.pool.withValue(0, f.battle.time),
-              ),
-            ),
+      void addSection(String id, String team) => f.battle.change(
+        (state) => state.withSection(
+          SectionState(
+            id: id,
+            accountId: 'a-${id[2]}',
+            team: team,
+            money: 0,
+            xp: 0,
           ),
-        );
+        ),
+      );
 
-        expect(refusalOf(const HqHeal(targetId: 'soldier-1')), 'not_enough_ap');
-        f.wait(const Duration(hours: 10));
-        expect(eventsOf(const HqHeal(targetId: 'soldier-1')), hasLength(1));
+      test("HQ-01 stands at its team's starting point, owned by its team", () {
+        final unit = hqUnit();
+        expect(unit.cell, equals(const CellRef(0, 0)));
+        expect(unit.sectionId, isNull);
+        expect(unit.isOfTeam('team-1'), isTrue);
+        expect(unit.location, isA<Deployed>());
+        expect(f.battle.state.hqOf('team-1')?.id, equals(hq));
       });
 
-      test('only the manager of the HQ orders it', () {
-        f.battle.change(
-          (state) => state.withSection(
-            const SectionState(
-              id: 's-3',
-              accountId: 'a-3',
-              team: 'team-1',
-              money: 0,
-              xp: 0,
-            ),
-          ),
+      test('HQ-10 the manager moves the HQ', () {
+        final free = eventsOf(
+          Move(unitId: hq, to: centreOf(f.battle, const CellRef(1, 0))),
         );
-        place('soldier-1', near);
+        expect(free.single, isA<MoveStarted>());
+        expect(hqUnit().cell, const CellRef(1, 0));
+        expect(
+          refusalOf(Move(unitId: hq, to: Position.metres(-5, 5, 10))),
+          equals('off_map'),
+        );
+      });
+
+      test('HQ-14 a 10 m move on flat grass costs 2 AP and takes 2 hours', () {
+        final before = hqUnit().pool.apAt(f.battle.time);
+        eventsOf(Move(unitId: hq, to: centreOf(f.battle, const CellRef(1, 0))));
+        final moved = hqUnit();
+        expect(
+          moved.movingUntil! - f.battle.time,
+          equals(const Duration(hours: 2)),
+        );
+        expect(moved.pool.apAt(f.battle.time), closeTo(before - 2, 1e-6));
+      });
+
+      test("HQ-09 only its team's manager orders it", () {
+        addSection('s-3', 'team-1');
+        final to = centreOf(f.battle, const CellRef(1, 0));
 
         expect(
-          refusalOf(const HqHeal(targetId: 'soldier-1'), section: 's-3'),
+          refusalOf(
+            Move(unitId: hq, to: to),
+            section: 's-3',
+          ),
           'not_manager',
         );
+        expect(
+          refusalOf(
+            Move(unitId: hq, to: to),
+            section: 's-2',
+          ),
+          'not_your_unit',
+        );
       });
 
-      test('a unit of another section of its team is healed too', () {
-        f.battle.change(
-          (state) => state.withSection(
-            const SectionState(
-              id: 's-3',
-              accountId: 'a-3',
-              team: 'team-1',
-              money: 0,
-              xp: 0,
+      test('HQ-14 refuses an HQ move beyond its AP', () {
+        final cell = hqUnit().cell;
+        f.drain(hq);
+        final to = centreOf(f.battle, const CellRef(1, 0));
+
+        expect(refusalOf(Move(unitId: hq, to: to)), equals('not_enough_ap'));
+        expect(hqUnit().cell, cell);
+        // 10 m at 0.2 AP per metre: back within a day at 1 AP per hour.
+        f.wait(const Duration(days: 1));
+        expect(eventsOf(Move(unitId: hq, to: to)).single, isA<MoveStarted>());
+      });
+
+      test('HQ-12 a unit in the path of the HQ ends its move order', () {
+        final blocked = eventsOf(
+          Move(
+            unitId: hq,
+            to: centreOf(f.battle, const CellRef(3, 0)),
+            path: const [Cell(0, 0), Cell(1, 0), Cell(2, 0), Cell(3, 0)],
+          ),
+        );
+        expect(blocked, hasLength(2));
+        expect(
+          blocked.last,
+          equals(
+            MoveStopped(
+              moverId: hq,
+              at: centreOf(f.battle, const CellRef(1, 0)),
             ),
           ),
         );
-        f.changeUnit(
-          'soldier-2',
-          (unit) => unit.copyWith(
-            sectionId: 's-3',
-            cell: near,
-            health: Health(current: 30, max: unit.health.max),
-          ),
-        );
+        expect(hqUnit().cell, const CellRef(1, 0));
+      });
 
+      test('HQ-17 it has no weapon, is never stored nor deployed', () {
+        expect(refusalOf(Fire(unitId: hq, targetId: 'soldier-2')), 'no_weapon');
+        expect(refusalOf(Store(unitId: hq)), 'never_stored');
+        expect(refusalOf(Recall(unitId: hq)), 'never_stored');
+        expect(refusalOf(Deploy(unitId: hq)), 'not_stored');
         expect(
-          eventsOf(const HqHeal(targetId: 'soldier-2')),
-          equals([
-            HqHealed(team: 'team-1', targetId: 'soldier-2', hp: 30 + hq.heal),
-          ]),
+          refusalOf(SwapWeapon(unitId: hq, weapon: 'rifle')),
+          'not_allowed',
         );
       });
 
-      test('a unit exactly hq.heal_range_m away is healed, one cell further '
-          'is not', () {
-        final team = f.battle.state.teams['team-1']!;
-        final cell = team.hq.cell;
-        place('soldier-1', CellRef(cell.x, cell.y + 2));
-        expect(eventsOf(const HqHeal(targetId: 'soldier-1')), hasLength(1));
+      group('HQ-50 the HQ heals', () {
+        test('a unit of its team in range, from its own AP, for no money '
+            'and no XP', () {
+          hurt('soldier-1', 50);
+          place('soldier-1', near);
+          final money = f.battle.state.sections['s-1']!.money;
+          final xp = f.battle.state.sections['s-1']!.xp;
 
-        place('soldier-1', CellRef(cell.x, cell.y + 3));
-        expect(refusalOf(const HqHeal(targetId: 'soldier-1')), 'too_far');
-      });
+          expect(
+            eventsOf(Heal(unitId: hq, targetId: 'soldier-1')),
+            equals([
+              UnitHealed(unitId: hq, targetId: 'soldier-1', hp: 50 + heal.hp),
+            ]),
+          );
+          expect(f.unit('soldier-1').health.current, 50 + heal.hp);
+          expect(
+            hqUnit().pool.apAt(f.battle.time),
+            closeTo(hqUnit().pool.max - heal.ap, 1e-6),
+          );
+          expect(hqUnit().xp.earned, 0);
+          expect(f.battle.state.sections['s-1']!.money, money);
+          expect(f.battle.state.sections['s-1']!.xp, xp);
+        });
 
-      test('a stored unit and an enemy HQ are not targets', () {
-        f.changeUnit(
-          'soldier-1',
-          (unit) => unit.copyWith(location: const Stored(), clearCell: true),
-        );
+        test('a unit on another surface is refused', () {
+          place('soldier-1', const CellRef(0, 1, surface: 'sky'));
 
-        expect(
-          refusalOf(const HqHeal(targetId: 'soldier-1')),
-          'unknown_target',
-        );
-        expect(
-          refusalOf(HqHeal(targetId: hqId('team-2'))),
-          'target_not_friendly',
-        );
-      });
+          expect(refusalOf(Heal(unitId: hq, targetId: 'soldier-1')), 'too_far');
+        });
 
-      test('healing while the HQ moves keeps its move', () {
-        place('soldier-1', near);
-        eventsOf(MoveHq(to: centreOf(f.battle, const CellRef(1, 0))));
-        final moving = f.battle.state.teams['team-1']!.hq;
+        test('an enemy, an HQ and an unknown target are refused', () {
+          place('soldier-2', near);
 
-        eventsOf(const HqHeal(targetId: 'soldier-1'));
+          expect(
+            refusalOf(Heal(unitId: hq, targetId: 'soldier-2')),
+            'target_not_friendly',
+          );
+          expect(refusalOf(Heal(unitId: hq, targetId: hq)), 'target_is_hq');
+          expect(
+            refusalOf(Heal(unitId: hq, targetId: 'nobody')),
+            'unknown_target',
+          );
+          place('medic-1', near);
+          expect(
+            refusalOf(Heal(unitId: 'medic-1', targetId: hq)),
+            'target_is_hq',
+          );
+        });
 
-        final after = f.battle.state.teams['team-1']!.hq;
-        expect(after.movingUntil, moving.movingUntil);
-        expect(after.cell, moving.cell);
-        expect(after.health, moving.health);
-      });
-    });
+        test('a pool short of heal_ap is refused until it recovers', () {
+          place('soldier-1', near);
+          f.drain(hq);
 
-    test('HQ-14 refuses an HQ move beyond its AP', () {
-      final team = f.battle.state.teams['team-1']!;
-      final hq = team.hq;
-      f.battle.change(
-        (state) => state.withTeam(
-          team.withHq(
-            HqState(
-              cell: hq.cell,
-              health: hq.health,
-              pool: hq.pool.withValue(0, f.battle.time),
+          expect(
+            refusalOf(Heal(unitId: hq, targetId: 'soldier-1')),
+            'not_enough_ap',
+          );
+          f.wait(const Duration(hours: 10));
+          expect(
+            eventsOf(Heal(unitId: hq, targetId: 'soldier-1')),
+            hasLength(1),
+          );
+        });
+
+        test('a unit of another section of its team is healed too', () {
+          addSection('s-3', 'team-1');
+          f.changeUnit(
+            'soldier-2',
+            (unit) => unit.copyWith(
+              owner: const SectionOwner('s-3'),
+              cell: near,
+              health: Health(current: 30, max: unit.health.max),
             ),
-          ),
-        ),
-      );
-      final to = centreOf(f.battle, const CellRef(1, 0));
+          );
 
-      expect(refusalOf(MoveHq(to: to)), equals('not_enough_ap'));
-      expect(f.battle.state.teams['team-1']!.hq.cell, hq.cell);
-      // 10 m at hq.ap_per_m: back within a day at 1 AP per hour.
-      f.wait(const Duration(days: 1));
-      expect(eventsOf(MoveHq(to: to)).single, isA<MoveStarted>());
-    });
+          expect(
+            eventsOf(Heal(unitId: hq, targetId: 'soldier-2')),
+            equals([
+              UnitHealed(unitId: hq, targetId: 'soldier-2', hp: 30 + heal.hp),
+            ]),
+          );
+        });
 
-    test('HQ-12 a unit in the path of the HQ ends its move order', () {
-      final blocked = eventsOf(
-        MoveHq(
-          to: centreOf(f.battle, const CellRef(3, 0)),
-          path: const [Cell(0, 0), Cell(1, 0), Cell(2, 0), Cell(3, 0)],
-        ),
-      );
-      expect(blocked, hasLength(2));
-      expect(
-        blocked.last,
-        equals(
-          MoveStopped(
-            moverId: hqId('team-1'),
-            at: centreOf(f.battle, const CellRef(1, 0)),
-          ),
-        ),
-      );
-      expect(f.battle.state.teams['team-1']!.hq.cell, const CellRef(1, 0));
+        test('a unit exactly heal_range_m away is healed, one cell further '
+            'is not', () {
+          final cell = hqUnit().cell!;
+          place('soldier-1', CellRef(cell.x, cell.y + 2));
+          expect(
+            eventsOf(Heal(unitId: hq, targetId: 'soldier-1')),
+            hasLength(1),
+          );
+
+          place('soldier-1', CellRef(cell.x, cell.y + 3));
+          expect(refusalOf(Heal(unitId: hq, targetId: 'soldier-1')), 'too_far');
+        });
+
+        test('a stored unit and an enemy HQ are not targets', () {
+          f.changeUnit(
+            'soldier-1',
+            (unit) => unit.copyWith(location: const Stored(), clearCell: true),
+          );
+
+          expect(
+            refusalOf(Heal(unitId: hq, targetId: 'soldier-1')),
+            'unknown_target',
+          );
+          place(hqId('team-2'), const CellRef(1, 1));
+          expect(
+            refusalOf(Heal(unitId: hq, targetId: hqId('team-2'))),
+            'target_not_friendly',
+          );
+        });
+
+        test('healing while the HQ moves keeps its move', () {
+          place('soldier-1', near);
+          eventsOf(
+            Move(unitId: hq, to: centreOf(f.battle, const CellRef(1, 0))),
+          );
+          final moving = hqUnit();
+
+          eventsOf(Heal(unitId: hq, targetId: 'soldier-1'));
+
+          final after = hqUnit();
+          expect(after.movingUntil, moving.movingUntil);
+          expect(after.cell, moving.cell);
+          expect(after.health, moving.health);
+        });
+      });
     });
 
     test('MAP-38 a radio moves on a floating island like any unit; an '
@@ -558,7 +588,12 @@ void main() {
       );
       expect(logIn('s-1', 'a-1'), isEmpty);
       expect(
-        refusalOf(MoveHq(to: centreOf(f.battle, const CellRef(1, 0)))),
+        refusalOf(
+          Move(
+            unitId: hqId('team-1'),
+            to: centreOf(f.battle, const CellRef(1, 0)),
+          ),
+        ),
         equals('not_manager'),
       );
     });
@@ -883,10 +918,8 @@ void main() {
               as Attacked;
       expect(hq.impacts.single.targetId, equals(hqId('team-1')));
       expect(hq.impacts.single.friendly, isTrue);
-      expect(
-        f.battle.state.teams['team-1']!.hq.health.current,
-        lessThan(planData.battle.hq.hp),
-      );
+      final own = f.unit(hqId('team-1'));
+      expect(own.health.current, lessThan(own.health.max));
 
       place('soldier-1', const CellRef(7, 2));
       place('soldier-2', const CellRef(9, 2));
@@ -1185,7 +1218,10 @@ void main() {
       place('soldier-1', const CellRef(0, 7));
       f.changeUnit(
         'jeep-1',
-        (unit) => unit.copyWith(cell: const CellRef(1, 2), sectionId: 's-2'),
+        (unit) => unit.copyWith(
+          cell: const CellRef(1, 2),
+          owner: const SectionOwner('s-2'),
+        ),
       );
 
       Attacked? hit;
@@ -1612,7 +1648,7 @@ void main() {
       );
       expect(
         refusalOf(Fire(unitId: hqId('team-1'), targetId: 'soldier-2')),
-        equals('unknown_unit'),
+        equals('no_weapon'),
       );
     });
 
@@ -1772,6 +1808,8 @@ void main() {
       ]) {
         place(id, const CellRef(7, 7));
       }
+      // The HQ is a unit of team 1 inside the radius too (decision 265).
+      place(hqId('team-1'), const CellRef(7, 6));
       place('soldier-2', const CellRef(0, 4));
       f.send(
         const Capture(unitId: 'soldier-2', relicId: 'relic-1'),
@@ -1922,7 +1960,12 @@ void main() {
             path: [Cell(3, 0), Cell(4, 0)],
           ),
         )
-        ..send(MoveHq(to: centreOf(f.battle, const CellRef(1, 0))))
+        ..send(
+          Move(
+            unitId: hqId('team-1'),
+            to: centreOf(f.battle, const CellRef(1, 0)),
+          ),
+        )
         ..wait(const Duration(seconds: 30))
         ..send(const Disembark(unitId: 'medic-1'))
         ..send(const Heal(unitId: 'medic-1', targetId: 'soldier-1'))

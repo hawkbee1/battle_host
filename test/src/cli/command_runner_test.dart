@@ -54,7 +54,7 @@ void main() {
 
       final line = summary();
       expect(line, contains('battle=simulated-valley map=valley teams=2 '));
-      expect(line, contains('units=2 relics=6 simulated_s=86400 timers=0 '));
+      expect(line, contains('units=4 relics=6 simulated_s=86400 timers=0 '));
       expect(line, contains('failed=0 lowest_ap=30.0 '));
     });
 
@@ -65,7 +65,7 @@ void main() {
       );
 
       final line = summary();
-      expect(line, contains('teams=3 units=3 '));
+      expect(line, contains('teams=3 units=6 '));
       expect(line, contains('simulated_s=259200 '));
     });
 

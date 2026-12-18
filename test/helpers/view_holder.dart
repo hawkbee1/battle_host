@@ -9,7 +9,6 @@ import 'package:battle_protocol/battle_protocol.dart';
 final class ViewHolder implements SectionSubscriber {
   final received = <HostMessage>[];
   final units = <String, UnitView>{};
-  final hqs = <String, HqView>{};
   final relics = <String, RelicView>{};
   SectionPrivate? section;
   String? weather;
@@ -29,9 +28,6 @@ final class ViewHolder implements SectionSubscriber {
         units
           ..clear()
           ..addEntries(message.units.map((u) => MapEntry(u.unitId, u)));
-        hqs
-          ..clear()
-          ..addEntries(message.hqs.map((h) => MapEntry(h.team, h)));
         relics
           ..clear()
           ..addEntries(message.relics.map((r) => MapEntry(r.relicId, r)));
@@ -66,10 +62,6 @@ final class ViewHolder implements SectionSubscriber {
         }
         section = message.section ?? section;
         weather = message.weather ?? weather;
-        for (final hq in message.hqs) {
-          hqs[hq.team] = hq;
-        }
-        message.hqsGone.forEach(hqs.remove);
         for (final relic in message.relics) {
           relics[relic.relicId] = relic;
         }
@@ -93,7 +85,6 @@ final class ViewHolder implements SectionSubscriber {
       case Attacked(:final impacts):
         impacts.forEach(_hit);
       case UnitHealed(targetId: final id, :final hp) ||
-          HqHealed(targetId: final id, :final hp) ||
           Repaired(targetId: final id, :final hp):
         if (units[id] case final unit?) units[id] = _with(unit, hp: hp);
       case VictoryHoldStarted(:final team, :final winsAt):
@@ -151,7 +142,6 @@ final class ViewHolder implements SectionSubscriber {
   /// What the client holds, to compare two clients.
   List<Object?> get held => [
     {for (final MapEntry(:key, :value) in units.entries) key: value},
-    {for (final MapEntry(:key, :value) in hqs.entries) key: value},
     {for (final MapEntry(:key, :value) in relics.entries) key: value},
     section,
     weather,

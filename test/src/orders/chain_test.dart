@@ -102,13 +102,8 @@ void main() {
 
     test('HQ-18 refuses a team out of the battle at the sender link', () {
       f.battle.change(
-        (state) => state.withTeam(
-          TeamState(
-            id: 'team-1',
-            hq: state.teams['team-1']!.hq,
-            eliminated: true,
-          ),
-        ),
+        (state) =>
+            state.withTeam(const TeamState(id: 'team-1', eliminated: true)),
       );
 
       expectRefused(
@@ -139,11 +134,24 @@ void main() {
       );
     });
 
-    test('HQ-09 HQ-10 refuses an HQ move from anyone but the manager', () {
+    test('HQ-09 HQ-10 refuses an HQ move from anyone but its manager', () {
       expectRefused(
-        MoveHq(to: centreOf(f.battle, const CellRef(10, 0))),
+        Move(
+          unitId: hqId('team-2'),
+          to: centreOf(f.battle, const CellRef(10, 0)),
+        ),
         CheckLink.right,
         'not_manager',
+        section: 's-2',
+        account: 'a-2',
+      );
+      expectRefused(
+        Move(
+          unitId: hqId('team-1'),
+          to: centreOf(f.battle, const CellRef(1, 0)),
+        ),
+        CheckLink.right,
+        'not_your_unit',
         section: 's-2',
         account: 'a-2',
       );

@@ -169,7 +169,7 @@ final List<void Function(ScriptedHost)> script = [
       path: [Cell(3, 0), Cell(4, 0)],
     ),
   ),
-  (s) => s.send(MoveHq(to: s.at(const CellRef(1, 0)))),
+  (s) => s.send(Move(unitId: hqId('team-1'), to: s.at(const CellRef(1, 0)))),
   (s) => s.wait(const Duration(seconds: 30)),
   (s) => s.send(const Disembark(unitId: 'medic-1')),
   (s) => s.send(const Heal(unitId: 'medic-1', targetId: 'soldier-1')),

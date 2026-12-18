@@ -34,7 +34,6 @@ final class _Checker implements SectionSubscriber {
   int updates = 0;
   int unseenHits = 0;
   Set<String> _units = {};
-  Set<String> _hqs = {};
 
   @override
   void send(HostMessage message) {
@@ -45,7 +44,7 @@ final class _Checker implements SectionSubscriber {
       ..._units,
       ...sight.units,
       for (final unit in state.units.values)
-        if (unit.sectionId == sectionId) unit.id,
+        if (state.holds(sectionId, unit)) unit.id,
     };
     final named = _strings(
       jsonDecode(const JsonProtocolCodec().encodeHostMessage(message)),
@@ -53,17 +52,11 @@ final class _Checker implements SectionSubscriber {
     for (final id in named.intersection(everyUnit).difference(allowed)) {
       problems.add('$sectionId at ${battle.time}: $id in $message');
     }
-    if (message case TickUpdate(:final hqs, :final hqsGone)) {
+    if (message is TickUpdate) {
       updates++;
       unseenHits += message.unseenHits.length;
-      for (final team in [...hqs.map((hq) => hq.team), ...hqsGone]) {
-        if (!_hqs.contains(team) && !sight.hqs.contains(team)) {
-          problems.add('$sectionId at ${battle.time}: HQ $team');
-        }
-      }
     }
     _units = {...sight.units};
-    _hqs = {...sight.hqs};
   }
 }
 
@@ -579,6 +572,22 @@ void main() {
         ]) {
           expect(sectionsOf(event), {'s-1'}, reason: '$event');
         }
+        // A unit gone since the last update: its own events still go to its
+        // section; those of the HQ to every section of its team.
+        f.battle.change((state) => state.withoutUnit('soldier-1'));
+        expect(sectionsOf(const UnitStored(unitId: 'soldier-1')), {'s-1'});
+        f.battle.change((state) => state.withoutUnit('hq-team-1'));
+        expect(
+          sectionsOf(
+            const WeaponSwapped(
+              unitId: 'hq-team-1',
+              weapon: 'x',
+              readyAt: Duration.zero,
+            ),
+          ),
+          {'s-1', 's-3'},
+        );
+        expect(sectionsOf(const UnitStored(unitId: 'nobody')), isEmpty);
         final command = const Command(
           sender: Sender(accountId: 'a-2', sectionId: 's-2'),
           sentAt: Duration.zero,
@@ -664,7 +673,7 @@ void main() {
         // HQ-50: the HQ's heal goes to those who know the HQ and the unit.
         expect(
           sectionsOf(
-            const HqHealed(team: 'team-1', targetId: 'soldier-1', hp: 9),
+            const UnitHealed(unitId: 'hq-team-1', targetId: 'soldier-1', hp: 9),
           ),
           {'s-1'},
         );
@@ -690,6 +699,35 @@ void main() {
         final own = holders['s-2']!.received.whereType<TickUpdate>().single;
         expect(own.ownUnits.single.movingUntil, arrives);
         expect(own.ownUnits.single.private, isNotNull);
+      });
+
+      test('decision 265 a moving HQ comes as a unit with the time it '
+          'arrives: with its own state to its team, without to the enemy that '
+          'sees it', () {
+        final hq = hqId('team-2');
+        final from = f.battle.state.units[hq]!.cell!;
+        final arrives = f.battle.time + const Duration(hours: 2);
+        f.battle.change(
+          (state) => state.withUnit(
+            state.units[hq]!.copyWith(
+              cell: CellRef(from.x - 1, from.y),
+              movingUntil: arrives,
+            ),
+          ),
+        );
+
+        heard(const []);
+
+        final own = holders['s-2']!.received.whereType<TickUpdate>().single;
+        expect(own.moved.single.unitId, hq);
+        expect(own.moved.single.movingUntil, arrives);
+        expect(own.ownUnits.single.unitId, hq);
+        expect(own.ownUnits.single.private, isNotNull);
+        final enemy = holders['s-3']!.received.whereType<TickUpdate>().single;
+        expect(enemy.moved.single.unitId, hq);
+        expect(enemy.moved.single.movingUntil, arrives);
+        expect(enemy.ownUnits, isEmpty);
+        expect(holders['s-1']!.received.whereType<TickUpdate>(), isEmpty);
       });
 
       test('a dropped weapon goes to the sections that see where it fell', () {

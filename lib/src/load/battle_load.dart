@@ -359,7 +359,10 @@ final class BattleLoad {
       if (state == null) continue;
       final units = [
         for (final unit in state.units.values)
-          if (!state.sections[unit.sectionId]!.serverManaged) unit.id,
+          // The players' own units; the HQ is its team's.
+          if (state.sections[unit.sectionId] case final section?
+              when !section.serverManaged)
+            unit.id,
       ];
       final burst = (units.length * settings.burstShare).round();
       final order = [...units];
@@ -479,12 +482,11 @@ final class BattleLoad {
     if (range == null) return null;
     final state = battle.state;
     final world = battle.orders.world;
-    final team = state.sections[unit.sectionId]!.team;
+    final team = state.teamOf(unit);
     final near =
         <(double, String)>[
             for (final other in state.units.values)
-              if (other.location is Deployed &&
-                  state.sections[other.sectionId]!.team != team)
+              if (other.location is Deployed && state.teamOf(other) != team)
                 (world.distanceM(unit.cell!, other.cell!), other.id),
           ]
           ..removeWhere((pair) => pair.$1 > range)
@@ -499,7 +501,7 @@ final class BattleLoad {
   /// none is open.
   Move? _step(Battle battle, UnitState unit) {
     final nav = battle.world.navigation;
-    final team = battle.state.sections[unit.sectionId]!.team;
+    final team = battle.state.teamOf(unit);
     final ahead = team == loadTeams.first ? 1 : -1;
     final cell = unit.cell!;
     for (final dx in const [0, -1, 1]) {

@@ -2,7 +2,7 @@ import 'package:battle_host/src/core/battle.dart';
 import 'package:battle_host/src/core/battle_state.dart';
 import 'package:battle_host/src/fog/fog_of_war.dart';
 import 'package:battle_host/src/orders/section_orders.dart'
-    show commanderCategory, encampmentCategory;
+    show encampmentCategory;
 import 'package:battle_map/battle_map.dart' show MapObject;
 import 'package:battle_pathfinding/battle_pathfinding.dart' as nav;
 import 'package:battle_protocol/battle_protocol.dart';
@@ -11,7 +11,8 @@ import 'package:battle_rules/battle_rules.dart';
 /// {@template section_views}
 /// What a section is sent of a battle, built from its state at its time:
 /// the values of the messages of M6 Issue 2. A unit's private state goes
-/// to its own section only; an HQ's AP to its own team only.
+/// to its own section only, or to every section of its team for a unit its
+/// team owns, the HQ (decisions 237, 265).
 /// {@endtemplate}
 final class SectionViews {
   /// {@macro section_views}
@@ -36,7 +37,7 @@ final class SectionViews {
       unitId: unit.id,
       unitType: unit.type.id,
       sectionId: unit.sectionId,
-      team: _state.sections[unit.sectionId]!.team,
+      team: _state.teamOf(unit),
       hp: unit.health.current,
       maxHp: unit.health.max,
       position: location is OnField && cell != null
@@ -45,7 +46,7 @@ final class SectionViews {
       movingUntil: location is OnField ? _after(unit.movingUntil) : null,
       flying: unit.flying,
       weapon: unit.weapon.weapon?.id,
-      private: unit.sectionId != sectionId
+      private: !_state.holds(sectionId, unit)
           ? null
           : UnitPrivate(
               place: switch (location) {
@@ -97,18 +98,6 @@ final class SectionViews {
     perHour: Duration.secondsPerHour / pool.recoveryDelayS,
     max: pool.max,
   );
-
-  /// The HQ of [team] as [sectionId] knows it; its AP for its own team.
-  HqView hq(String team, String sectionId) {
-    final hq = _state.teams[team]!.hq;
-    return HqView(
-      team: team,
-      position: positionOf(hq.cell),
-      hp: hq.health.current,
-      maxHp: hq.health.max,
-      ap: _state.sections[sectionId]!.team == team ? _ap(hq.pool) : null,
-    );
-  }
 
   /// [relic] as [sectionId] knows it: what every section knows (MAP-49),
   /// and the capture under way by its own team (Q-REL-17, assumed).
@@ -239,7 +228,6 @@ final class SectionViews {
       for (final id in sight.units)
         if (_state.units[id] case final known?) unit(known, sectionId),
     ],
-    hqs: [for (final team in sight.hqs) hq(team, sectionId)],
     relics: [for (final state in _state.relics.values) relic(state, sectionId)],
     hold: hold,
     world: world,
@@ -257,7 +245,9 @@ final class SectionViews {
     return Roster(
       units: [
         for (final type in definitions.units.unitTypes.values)
-          if (type.category != commanderCategory &&
+          // Neither the commander nor the HQ is for sale (decision 210,
+          // HQ-01).
+          if (type.life.forSale &&
               type.category != encampmentCategory &&
               (type.id != testUnitId || battle.settings.testUnits))
             RosterUnit(

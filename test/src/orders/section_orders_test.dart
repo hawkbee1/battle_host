@@ -424,7 +424,10 @@ void main() {
           'with his section, and other passengers are set down', () {
         joinS3();
         f
-          ..changeUnit('scout-1', (unit) => unit.copyWith(sectionId: 's-3'))
+          ..changeUnit(
+            'scout-1',
+            (unit) => unit.copyWith(owner: const SectionOwner('s-3')),
+          )
           ..changeUnit(
             'commander-1',
             (unit) => unit.copyWith(
@@ -1146,17 +1149,9 @@ void main() {
 
       test('HQ-04 decisions 201 224 the shot that destroys an enemy HQ earns '
           'its hit and its destruction, money and XP', () {
-        final team = f.battle.state.teams['team-2']!;
-        f.battle.change(
-          (state) => state.withTeam(
-            team.withHq(
-              HqState(
-                cell: team.hq.cell,
-                health: Health(current: 0.1, max: team.hq.health.max),
-                pool: team.hq.pool,
-              ),
-            ),
-          ),
+        f.changeUnit(
+          hqId('team-2'),
+          (hq) => hq.copyWith(health: Health(current: 0.1, max: hq.health.max)),
         );
         place('soldier-1', const CellRef(8, 1));
         eventsOf(

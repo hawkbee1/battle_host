@@ -155,7 +155,7 @@ final class RuleRefused extends OrderRefusal {
 }
 
 /// {@template ap_refused}
-/// The order costs more AP than the unit or the HQ has now: it spends only
+/// The order costs more AP than the unit has now: it spends only
 /// the AP it has, and no order waits for AP (COMBAT-06, HQ-14,
 /// decision 245).
 /// {@endtemplate}
@@ -194,8 +194,8 @@ enum HostRule {
   /// The battle has no such target.
   unknownTarget,
 
-  /// The target is a unit or the HQ of the shooter's own team: a fire order
-  /// aims at enemies only (decision 247).
+  /// The target is a unit of the shooter's own team, the HQ included: a
+  /// fire order aims at enemies only (decision 247).
   targetIsFriendly,
 
   /// The target is out of the weapon's range.

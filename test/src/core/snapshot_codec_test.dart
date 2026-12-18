@@ -31,9 +31,16 @@ Battle richBattle() {
   battle.change((state) {
     UnitState unit(String id) => state.units[id]!;
     final team1 = state.teams['team-1']!;
-    final team2 = state.teams['team-2']!;
     final victory = state.victory!;
     return state
+        // Decision 265: the HQ is a unit its team owns, here moving.
+        .withUnit(
+          unit(hqId('team-2')).copyWith(
+            cell: const CellRef(10, 0),
+            health: const Health(current: 10.5, max: 200),
+            movingUntil: _s(6),
+          ),
+        )
         .withUnit(
           unit('soldier-1').copyWith(
             location: Deployed(recallDoneAt: _s(3600)),
@@ -99,18 +106,7 @@ Battle richBattle() {
           ),
         )
         .withTeam(team1.withHolder('a-1').withManager('a-3'))
-        .withTeam(
-          TeamState(
-            id: 'team-2',
-            hq: HqState(
-              cell: team2.hq.cell,
-              health: const Health(current: 10.5, max: 1000),
-              pool: team2.hq.pool,
-              movingUntil: _s(6),
-            ),
-            eliminated: true,
-          ),
-        )
+        .withTeam(const TeamState(id: 'team-2', eliminated: true))
         .withRelic(
           state.relics['relic-1']!.copyWith(
             owner: 'team-1',
@@ -306,6 +302,8 @@ void main() {
 
       final cases = <String, void Function(Map<String, Object?>)>{
         'another version': (json) => json['v'] = snapshotVersion + 1,
+        // Q-HQ-20: version 3 kept the HQ outside the units.
+        'the previous version': (json) => json['v'] = snapshotVersion - 1,
         'a value of the wrong kind': (json) => json['battle'] = 5,
         'an unknown timer': (json) =>
             at(json, ['timers', 0])['kind'] = 'meteor',

@@ -59,7 +59,7 @@ final class SectionOrders {
     return Position.metres(point.x, point.y, point.z);
   }
 
-  String _teamOf(UnitState unit) => _state.sections[unit.sectionId]!.team;
+  String _teamOf(UnitState unit) => _state.teamOf(unit);
 
   // Portals (HQ-27, HQ-38, HQ-41, HQ-46).
 
@@ -73,12 +73,14 @@ final class SectionOrders {
           (unit) =>
               unit.type.category == encampmentCategory &&
               unit.onField &&
-              _state.sections[unit.sectionId]!.guildId == guild,
+              _state.sections[unit.sectionId]?.guildId == guild,
         )
         .firstOrNull;
   }
 
-  /// Where [section] stores, deploys and receives its units.
+  /// Where [section] stores, deploys and receives its units: its guild's
+  /// camp, or the unit of its team that is the storage place of the
+  /// sections without a guild, the HQ (HQ-03, HQ-27).
   CellRef portalOf(SectionState section) {
     final camp = _campOf(section);
     return switch (_storage.placeOf(
@@ -86,9 +88,18 @@ final class SectionOrders {
       guildHasCamp: camp != null,
     )) {
       StoragePlace.guildCamp => camp!.cell!,
-      StoragePlace.hq => _state.teams[section.team]!.hq.cell,
+      StoragePlace.hq => _teamPlaceOf(section.team).cell!,
     };
   }
+
+  /// The unit of [team] that is the storage place of its sections without
+  /// a guild (`StoragePlaceRule.sectionsWithoutGuild`). Its team is out of
+  /// the battle once it is destroyed (HQ-18), so no order asks then.
+  UnitState _teamPlaceOf(String team) => _state.units.values.firstWhere(
+    (unit) =>
+        unit.isOfTeam(team) &&
+        unit.type.storagePlace == StoragePlaceRule.sectionsWithoutGuild,
+  );
 
   /// The distance from [section]'s portal to the nearest enemy unit on the
   /// field; null when there is none (HQ-36).
@@ -133,7 +144,8 @@ final class SectionOrders {
   /// [section]'s units that count toward its cap (UNIT-39, UNIT-40).
   List<UnitState> _counted(SectionState section) => [
     for (final unit in _state.units.values)
-      if (unit.sectionId == section.id && unit.type.countsInSectionCap) unit,
+      if (unit.sectionId == section.id && unit.type.life.countsInSectionCap)
+        unit,
   ];
 
   // Storage (HQ-31, HQ-32, HQ-49).
@@ -141,7 +153,9 @@ final class SectionOrders {
   /// [unit] stored at once, within the storage radius of its portal
   /// (HQ-31); [recall] recalls it from anywhere (HQ-32).
   OrderPlan store(UnitState unit, {required bool recall}) {
-    final section = _state.sections[unit.sectionId]!;
+    // A unit its team owns is never stored (HQ-03).
+    final section = _state.sections[unit.sectionId];
+    if (section == null) return refused(StoreRefusal.neverStored);
     final result = _storage.store(
       type: unit.type,
       location: unit.location,
@@ -197,7 +211,9 @@ final class SectionOrders {
 
   /// [unit] deployed next to its portal, for its AP (HQ-33).
   OrderPlan deploy(UnitState unit) {
-    final section = _state.sections[unit.sectionId]!;
+    // A unit its team owns is never stored, so never deployed (HQ-01).
+    final section = _state.sections[unit.sectionId];
+    if (section == null) return refused(DeployRefusal.notStored);
     final result = _storage.deploy(
       location: unit.location,
       pool: unit.pool,
@@ -205,7 +221,7 @@ final class SectionOrders {
       nearestEnemyM: _nearestEnemyM(section),
       lockedUntil: section.lockedUntil,
       commanderOnField: commanderOnField(section),
-      hasRoom: !unit.type.countsInSectionCap || hasRoomOnField(section),
+      hasRoom: !unit.type.life.countsInSectionCap || hasRoomOnField(section),
       isCommander: unit.type.category == commanderCategory,
     );
     return switch (result) {
@@ -279,7 +295,7 @@ final class SectionOrders {
           _state.units.values.any(
             (unit) =>
                 unit.type.category == encampmentCategory &&
-                _state.sections[unit.sectionId]!.guildId == guild,
+                _state.sections[unit.sectionId]?.guildId == guild,
           ),
     );
     return switch (result) {
@@ -291,7 +307,7 @@ final class SectionOrders {
         _put(
           UnitState(
             id: id,
-            sectionId: section.id,
+            owner: SectionOwner(section.id),
             type: type,
             tree: SkillTree(),
             xp: const UnitXp(),
@@ -531,7 +547,7 @@ final class SectionOrders {
     final stood = <String, CellRef>{};
     for (final unit in _state.units.values.toList()) {
       if (unit.sectionId != section || unit.id == commander.id) continue;
-      if (!unit.onField || !unit.type.storable) continue;
+      if (!unit.onField || !unit.type.life.storable) continue;
       stood[unit.id] = unit.cell!;
       final condition = _storage.atCommanderDeath(
         type: unit.type,
@@ -558,7 +574,7 @@ final class SectionOrders {
         events.add(Disembarked(unitId: unit.id, at: _positionOf(cell)));
       }
     }
-    final wallet = _state.sections[section]!;
+    final wallet = _state.sections[section!]!;
     _putSection(
       wallet.withWallet(
         money: _money.afterCommanderDeath(

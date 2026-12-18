@@ -74,13 +74,12 @@ final class HostService {
 }
 
 /// Prepares the path searches of [map] for every unit type of
-/// [definitions] on the ground, the HQ and a pushed relic: the first
-/// search of a mover builds its data, shared by every battle on the map
-/// (Flyweight, stack decision 7).
+/// [definitions] on the ground, the HQ included, and a pushed relic: the
+/// first search of a mover builds its data, shared by every battle on the
+/// map (Flyweight, stack decision 7).
 void prepare(SharedMap map, GameData definitions) {
   final movers = [
     for (final type in definitions.units.unitTypes.values) Mover.unit(type),
-    Mover.hq(definitions.battle.hq),
     Mover.relic(definitions.combat.push),
   ];
   for (final mover in movers) {

@@ -40,11 +40,12 @@ void main() {
     };
 
     group('what a section sees', () {
-      test('MAP-29 a section knows its own units, wherever they are, and '
-          'no other unit out of its sight', () {
+      test('MAP-29 a section knows its own units, wherever they are, its '
+          "team's HQ, and no other unit out of its sight", () {
         expect(
           f.units('s-1'),
           equals({
+            'hq-team-1',
             'commander-1',
             'soldier-1',
             'scout-1',
@@ -55,9 +56,9 @@ void main() {
         );
         expect(
           f.units('s-2'),
-          equals({'commander-2', 'soldier-2', 'soldier-4'}),
+          equals({'hq-team-2', 'commander-2', 'soldier-2', 'soldier-4'}),
         );
-        expect(f.units('s-3'), equals({'soldier-3'}));
+        expect(f.units('s-3'), equals({'hq-team-1', 'soldier-3'}));
       });
 
       test('MAP-31 COMBAT-11 a unit out of range is not seen', () {
@@ -251,70 +252,44 @@ void main() {
           f.fog.of('s-2').relics,
           equals({for (var i = 1; i <= 5; i++) 'relic-$i'}),
         );
-        expect(f.fog.of('s-1').hqs, equals({'team-1'}));
-        expect(f.fog.of('s-3').hqs, equals({'team-1'}));
+        expect(f.units('s-1'), contains('hq-team-1'));
+        expect(f.units('s-3'), contains('hq-team-1'));
+        expect(f.units('s-1'), isNot(contains('hq-team-2')));
 
         f
           ..place('scout-1', const CellRef(70, 15))
           ..place('radio-1', const CellRef(70, 10));
-        expect(f.fog.of('s-1').hqs, equals({'team-1', 'team-2'}));
-        expect(f.fog.of('s-3').hqs, equals({'team-1', 'team-2'}));
-        expect(f.fog.of('s-2').hqs, equals({'team-2'}));
+        expect(f.units('s-1'), containsAll(['hq-team-1', 'hq-team-2']));
+        expect(f.units('s-3'), containsAll(['hq-team-1', 'hq-team-2']));
+        expect(f.units('s-2'), isNot(contains('hq-team-1')));
 
         // The HQ moves out of sight.
-        f.battle.change(
-          (state) => state.withTeam(
-            state.teams['team-2']!.withHq(
-              HqState(
-                cell: const CellRef(40, 0),
-                health: state.teams['team-2']!.hq.health,
-                pool: state.teams['team-2']!.hq.pool,
-              ),
-            ),
-          ),
-        );
-        expect(f.fog.of('s-1').hqs, equals({'team-1'}));
-        expect(f.fog.of('s-3').hqs, equals({'team-1'}));
+        f.place('hq-team-2', const CellRef(40, 0));
+        expect(f.units('s-1'), isNot(contains('hq-team-2')));
+        expect(f.units('s-3'), isNot(contains('hq-team-2')));
       });
 
-      test('HQ-18 an eliminated HQ is seen by nobody', () {
+      test('HQ-18 a destroyed HQ is seen by nobody', () {
         f.place('soldier-1', const CellRef(70, 19));
-        expect(f.fog.of('s-1').hqs, contains('team-2'));
+        expect(f.units('s-1'), contains('hq-team-2'));
 
-        f.battle.change(
-          (state) => state.withTeam(
-            TeamState(
-              id: 'team-2',
-              hq: state.teams['team-2']!.hq,
-              eliminated: true,
-            ),
-          ),
-        );
-        expect(f.fog.of('s-1').hqs, equals({'team-1'}));
+        f.battle.change((state) => state.withoutUnit('hq-team-2'));
+        expect(f.units('s-1'), isNot(contains('hq-team-2')));
+        expect(f.units('s-2'), isNot(contains('hq-team-2')));
       });
 
       group('HQ-52 decisions 263, 264 the HQ sees for its team', () {
         /// Moves the HQ of team-1 to [cell].
-        void moveHq(CellRef cell) => f.battle.change(
-          (state) => state.withTeam(
-            state.teams['team-1']!.withHq(
-              HqState(
-                cell: cell,
-                health: state.teams['team-1']!.hq.health,
-                pool: state.teams['team-1']!.hq.pool,
-              ),
-            ),
-          ),
-        );
+        void moveHq(CellRef cell) => f.place('hq-team-1', cell);
 
-        test('decision 264 every section of the team sees within '
-            'hq.sight_m, with no manager', () {
+        test('decision 264 every section of the team sees within the '
+            "HQ's vision range, with no manager", () {
           expect(f.battle.state.teams['team-1']!.managerAccountId, isNull);
           f.place('soldier-2', const CellRef(3, 19));
 
           expect(f.units('s-1'), contains('soldier-2'));
           expect(f.units('s-3'), contains('soldier-2'));
-          expect(f.units('s-1'), isNot(contains('hq-team-1')));
+          expect(f.units('s-1'), contains('hq-team-1'));
 
           f.place('soldier-2', const CellRef(4, 19));
           expect(f.units('s-1'), isNot(contains('soldier-2')));
@@ -355,23 +330,15 @@ void main() {
 
         test('MAP-49 it sees an enemy HQ in its sight', () {
           moveHq(const CellRef(77, 19));
-          expect(f.fog.of('s-1').hqs, equals({'team-1', 'team-2'}));
-          expect(f.fog.of('s-3').hqs, equals({'team-1', 'team-2'}));
+          expect(f.units('s-1'), contains('hq-team-2'));
+          expect(f.units('s-3'), contains('hq-team-2'));
         });
 
-        test('HQ-18 an eliminated HQ sees nothing', () {
+        test('HQ-18 a destroyed HQ sees nothing', () {
           f.place('soldier-2', const CellRef(3, 19));
           expect(f.units('s-1'), contains('soldier-2'));
 
-          f.battle.change(
-            (state) => state.withTeam(
-              TeamState(
-                id: 'team-1',
-                hq: state.teams['team-1']!.hq,
-                eliminated: true,
-              ),
-            ),
-          );
+          f.battle.change((state) => state.withoutUnit('hq-team-1'));
           expect(f.units('s-1'), isNot(contains('soldier-2')));
           expect(f.units('s-3'), isNot(contains('soldier-2')));
         });
@@ -551,10 +518,9 @@ void main() {
   });
 }
 
-/// The units and HQs of [sight], sorted, to compare.
+/// The units of [sight], sorted, to compare.
 List<List<String>> _sorted(SectionSight sight) => [
   sight.units.toList()..sort(),
-  sight.hqs.toList()..sort(),
 ];
 
 extension on FogFixture {
@@ -562,5 +528,5 @@ extension on FogFixture {
       battle.change((state) => state.withUnit(change(state.units[id]!)));
 
   void changeSection(String id, String section) =>
-      changeUnit(id, (unit) => unit.copyWith(sectionId: section));
+      changeUnit(id, (unit) => unit.copyWith(owner: SectionOwner(section)));
 }

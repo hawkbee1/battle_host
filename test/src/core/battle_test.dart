@@ -27,21 +27,28 @@ void main() {
   );
 
   group('Battle.start', () {
-    test('HQ-01 places each HQ at the starting point of its team count', () {
+    test('HQ-01 decision 265 places each HQ, a unit of its team, at the '
+        'starting point of its team count', () {
       final two = start();
       final three = start(valleySetup(teams: 3));
+      final hq = planData.units.unitTypes['hq']!;
 
       expect(
-        two.state.teams.values.map((team) => team.hq.cell),
+        two.state.teams.keys.map((team) => two.state.hqOf(team)!.cell),
         equals(const [CellRef(0, 0), CellRef(11, 0)]),
       );
       expect(
-        three.state.teams.values.map((team) => team.hq.cell),
+        three.state.teams.keys.map((team) => three.state.hqOf(team)!.cell),
         equals(const [CellRef(0, 0), CellRef(11, 0), CellRef(0, 7)]),
       );
       for (final team in three.state.teams.values) {
-        expect(team.hq.health.current, equals(planData.battle.hq.hp));
-        expect(team.hq.pool.value, equals(planData.battle.hq.apMax));
+        final unit = three.state.hqOf(team.id)!;
+        expect(unit.id, equals(hqId(team.id)));
+        expect(unit.type.id, equals(hq.id));
+        expect(unit.sectionId, isNull);
+        expect(unit.location, isA<Deployed>());
+        expect(unit.health.current, equals(hq.stats.hp));
+        expect(unit.pool.value, equals(hq.stats.apMax));
         expect(team.eliminated, isFalse);
       }
     });
@@ -63,12 +70,16 @@ void main() {
       },
     );
 
-    test('UNIT-31 every unit starts in storage with full AP and HP and base '
-        'morale (decision 212)', () {
+    test('UNIT-31 every unit of a section starts in storage with full AP '
+        'and HP and base morale (decision 212)', () {
       final battle = start();
+      final units = [
+        for (final unit in battle.state.units.values)
+          if (unit.sectionId != null) unit,
+      ];
 
-      expect(battle.state.units, hasLength(5));
-      for (final unit in battle.state.units.values) {
+      expect(units, hasLength(5));
+      for (final unit in units) {
         expect(unit.location, isA<Stored>());
         expect(unit.pool.value, equals(unit.type.stats.apMax));
         expect(unit.pool.recoveryDelayS, equals(3600));
@@ -312,7 +323,6 @@ void main() {
       for (final id in battle.state.units.keys) {
         expect(battle.apOf(id), equals(30), reason: 'COMBAT-01 cap, $id');
       }
-      expect(battle.hqApOf('team-1'), equals(planData.battle.hq.apMax));
     });
 
     test('decision 3 costs nothing for idle units: a day passes with the '

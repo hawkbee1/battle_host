@@ -97,9 +97,14 @@ void main() {
       final nav = battle.world.navigation;
       final state = battle.state;
 
-      final cells = [for (final unit in state.units.values) unit.cell!];
+      // The sections' units; each HQ stands at its team's starting point.
+      final units = [
+        for (final unit in state.units.values)
+          if (unit.sectionId != null) unit,
+      ];
+      final cells = [for (final unit in units) unit.cell!];
       expect(cells.toSet(), hasLength(120));
-      for (final unit in state.units.values) {
+      for (final unit in units) {
         expect(unit.location, isA<Deployed>());
         final cell = unit.cell!;
         expect(nav.isWater(cell), isFalse);

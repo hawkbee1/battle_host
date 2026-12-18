@@ -19,9 +19,6 @@ import 'package:battle_pathfinding/battle_pathfinding.dart'
 import 'package:battle_protocol/battle_protocol.dart';
 import 'package:battle_rules/battle_rules.dart';
 
-/// The ID of [team]'s HQ as a target or a mover.
-String hqId(String team) => 'hq-$team';
-
 /// How far under the top of its hit volume a first-person shot leaves,
 /// in metres: at the eyes, inside the shooter's own volume (decision 248).
 const _eyeBelowTopM = 0.05;
@@ -186,7 +183,6 @@ final class CommandHandler {
       Observe() => _observe(context.unit!),
       Capture(:final relicId) => _captureOrder(context.unit!, relicId),
       Push(:final relicId, :final path) => _push(context.unit!, relicId, path),
-      MoveHq(:final to, :final path) => _moveHq(context.section!, to, path),
       EnterBattle() => _enter(context.section!),
       final AdmitSection admission => _admit(command.sender, admission),
       Store() => sections.store(context.unit!, recall: false),
@@ -251,7 +247,6 @@ final class CommandHandler {
         command.sender.accountId,
         sectionId,
       ),
-      HqHeal(:final targetId) => _hqHeal(context.section!, targetId),
     };
   }
 
@@ -261,7 +256,7 @@ final class CommandHandler {
       ? const PlanRefused(ApRefused())
       : refused(reason);
 
-  String _teamOf(UnitState unit) => _state.sections[unit.sectionId]!.team;
+  String _teamOf(UnitState unit) => _state.teamOf(unit);
 
   void _put(UnitState unit) => battle.change((state) => state.withUnit(unit));
 
@@ -274,7 +269,7 @@ final class CommandHandler {
       unit.cell!.surface == other.surface &&
       world.distanceM(unit.cell!, other) <= metres;
 
-  /// Where a unit reaches to heal, repair, embark or build, in metres: one
+  /// Where a unit reaches to repair, embark or build, in metres: one
   /// cell around on a map of 10 m cells, the same on any map (assumed,
   /// Q-MAP-30 of `95-open-questions.md`).
   static const _reach = 15.0;
@@ -297,29 +292,39 @@ final class CommandHandler {
       return refused(HostRule.islandUnreachable);
     }
     final mover = Mover.unit(unit.type, flying: unit.flying);
-    final route = _route(
-      PathMover(apPerM: mover.apPerM, modes: mover.modes),
-      unit.cell!,
-      goal,
-      path,
-    );
+    final pathMover = PathMover(apPerM: mover.apPerM, modes: mover.modes);
+    final route = _route(pathMover, unit.cell!, goal, path);
     if (route case PlanRefused()) return route as OrderPlan;
-    final (cells: _, :samples, falls: _) = route as _Route;
-    // COMBAT-06, MAP-20, decision 245: the whole path is paid now, and a
-    // path beyond the unit's AP is refused. The path search prices with
-    // the same movement cost, so a path it gives is passable.
-    final Movement movement;
-    switch (_cost.move(
-      mover: mover,
+    final (:cells, :samples, :falls) = route as _Route;
+    // HQ-12: for a type whose order a unit in the path ends, the first unit
+    // standing on it ends the move there; HQ-48: the units where it lands
+    // after a fall are crushed, not in its way.
+    final (
+      :blockedAtM,
+      :stop,
+      :stopIndex,
+    ) = unit.type.unitInPath == UnitInPath.endsOrder
+        ? _firstUnitOn(pathMover, cells, falls, unit.id)
+        : (blockedAtM: null, stop: goal, stopIndex: cells.length - 1);
+    // COMBAT-06, MAP-20, HQ-14, decision 245: the whole path is paid now,
+    // and a path beyond the unit's AP is refused. The path search prices
+    // with the same movement cost, so a path it gives is passable.
+    final UnitMove moved;
+    switch (moveUnit(
+      type: unit.type,
+      cost: _cost,
       pool: unit.pool,
       start: _now,
       path: samples,
+      flying: unit.flying,
+      unitInPathAtM: blockedAtM,
     )) {
-      case MovementRefused(:final reason):
+      case UnitMoveRefused(:final reason):
         return _refusedFor(reason);
-      case final Movement moved:
-        movement = moved;
+      case final UnitMove move:
+        moved = move;
     }
+    final movement = moved.movement;
     return PlanReady(() {
       final events = <BattleEvent>[];
       final work = unit.work;
@@ -328,7 +333,7 @@ final class CommandHandler {
       }
       _put(
         unit.copyWith(
-          cell: goal,
+          cell: stop,
           movingUntil: movement.arrivesAt,
           pool: movement.pool,
           work: work?.withAction(work.action.interruptedAt(_now)),
@@ -337,14 +342,49 @@ final class CommandHandler {
       for (final carried in _state.units.values.toList()) {
         if (carried.location case Carried(:final transportId)
             when transportId == unit.id) {
-          _put(carried.copyWith(cell: goal));
+          _put(carried.copyWith(cell: stop));
         }
       }
-      return events..insert(
-        0,
+      final landed = [
+        if (unit.type.fallCrushes)
+          for (final cell in falls)
+            if (cells.indexOf(cell) <= stopIndex)
+              for (final other in _state.units.values.toList())
+                if (other.id != unit.id && other.onField && other.cell == cell)
+                  other.id,
+      ];
+      return [
         MoveStarted(moverId: unit.id, arrivesAt: movement.arrivesAt),
-      );
+        if (moved.endedByUnit)
+          MoveStopped(moverId: unit.id, at: _positionOf(stop)),
+        ...events,
+        for (final unitId in landed) ...crush(unitId, by: unit.id),
+      ];
     });
+  }
+
+  /// The first unit other than [moverId] standing on [cells], a path
+  /// [mover] passes, outside its [falls]: how far along the path it
+  /// stands, and the cell before it, where the move stops (HQ-12).
+  ({double? blockedAtM, CellRef stop, int stopIndex}) _firstUnitOn(
+    PathMover mover,
+    List<CellRef> cells,
+    List<CellRef> falls,
+    String moverId,
+  ) {
+    final along = alongOf(mover, cells);
+    for (var i = 1; i < cells.length; i++) {
+      final standing =
+          !falls.contains(cells[i]) &&
+          _state.units.values.any(
+            (other) =>
+                other.id != moverId && other.onField && other.cell == cells[i],
+          );
+      if (standing) {
+        return (blockedAtM: along[i - 1], stop: cells[i - 1], stopIndex: i - 1);
+      }
+    }
+    return (blockedAtM: null, stop: cells.last, stopIndex: cells.length - 1);
   }
 
   /// The cells and samples of the path from [from] to [goal]: the
@@ -394,78 +434,6 @@ final class CommandHandler {
           ),
       ],
     );
-  }
-
-  OrderPlan _moveHq(SectionState section, Position to, List<Cell>? path) {
-    final team = _state.teams[section.team]!;
-    final goal = world.cellAt(to);
-    if (goal == null) return refused(HostRule.offMap);
-    final hq = battle.settings.hq;
-    final mover = Mover.hq(hq);
-    final pathMover = PathMover(apPerM: mover.apPerM, modes: mover.modes);
-    final route = _route(pathMover, team.hq.cell, goal, path);
-    if (route case PlanRefused()) return route as OrderPlan;
-    final (:cells, :samples, :falls) = route as _Route;
-    // HQ-12: any unit standing on the path ends the order; HQ-48: units
-    // where it lands after a fall are killed, not in its way.
-    final along = alongOf(pathMover, cells);
-    double? blockedAtM;
-    var stop = goal;
-    var stopIndex = cells.length - 1;
-    for (var i = 1; i < cells.length; i++) {
-      final standing =
-          !falls.contains(cells[i]) &&
-          _state.units.values.any(
-            (unit) => unit.onField && unit.cell == cells[i],
-          );
-      if (standing) {
-        blockedAtM = along[i - 1];
-        stop = cells[i - 1];
-        stopIndex = i - 1;
-        break;
-      }
-    }
-    // HQ-14, decision 245: a move beyond the HQ's AP is refused.
-    final HqMove moved;
-    switch (moveHq(
-      hq: hq,
-      cost: _cost,
-      pool: team.hq.pool,
-      start: _now,
-      path: samples,
-      unitInPathAtM: blockedAtM,
-    )) {
-      case HqMoveRefused(:final reason):
-        return _refusedFor(reason);
-      case final HqMove move:
-        moved = move;
-    }
-    return PlanReady(() {
-      final id = hqId(team.id);
-      battle.change(
-        (state) => state.withTeam(
-          team.withHq(
-            HqState(
-              cell: stop,
-              health: team.hq.health,
-              pool: moved.movement.pool,
-              movingUntil: moved.movement.arrivesAt,
-            ),
-          ),
-        ),
-      );
-      final landed = [
-        for (final cell in falls)
-          if (cells.indexOf(cell) <= stopIndex)
-            for (final unit in _state.units.values.toList())
-              if (unit.onField && unit.cell == cell) unit.id,
-      ];
-      return [
-        MoveStarted(moverId: id, arrivesAt: moved.movement.arrivesAt),
-        if (moved.endedByUnit) MoveStopped(moverId: id, at: _positionOf(stop)),
-        for (final unitId in landed) ...crush(unitId, by: id),
-      ];
-    });
   }
 
   // The HQ manager (HQ-07, decisions 220, 227): a player who logs in is
@@ -585,15 +553,20 @@ final class CommandHandler {
   }
 
   OrderPlan _swap(UnitState unit, String weapon) {
-    final section = _state.sections[unit.sectionId]!;
-    final hq = _state.teams[section.team]!.hq;
+    // A unit its team owns has no storage of its own to swap at.
+    final section = _state.sections[unit.sectionId];
+    if (section == null) return refused(WeaponRefusal.notAllowed);
     final result = _armory.swap(
       unit: unit.type,
       state: unit.weapon,
       pool: unit.pool,
       storage: section.storedWeapons,
       weaponId: weapon,
-      atStorage: _within(unit, hq.cell, battle.settings.storage.storeRadiusM),
+      atStorage: _within(
+        unit,
+        sections.portalOf(section),
+        battle.settings.storage.storeRadiusM,
+      ),
       now: _now,
     );
     return switch (result) {
@@ -699,7 +672,7 @@ final class CommandHandler {
     }
     final capacity = transport.type.role.maxTotalWeight;
     if (capacity == null) return refused(HostRule.notATransport);
-    if (!unit.type.role.transportable) {
+    if (!unit.type.life.transportable) {
       return refused(HostRule.notTransportable);
     }
     if (transport.flying) return refused(HostRule.transportFlying);
@@ -788,14 +761,12 @@ final class CommandHandler {
   /// What [targetId] is to a heal or a repair by [team], null when the
   /// battle has no such target on the field.
   ActionTarget? _targetFor(String team, String targetId) {
-    if (targetId.startsWith('hq-')) {
-      final owner = targetId.substring(3);
-      if (!_state.teams.containsKey(owner)) return null;
-      return ActionTarget(friendly: owner == team, isHq: true);
-    }
     final target = _state.units[targetId];
     if (target == null || !target.onField) return null;
-    return ActionTarget(friendly: _teamOf(target) == team);
+    return ActionTarget(
+      friendly: _teamOf(target) == team,
+      healable: target.type.life.healable,
+    );
   }
 
   OrderPlan _repair(UnitState unit, String targetId) {
@@ -889,7 +860,11 @@ final class CommandHandler {
     final target = _targetOf(unit, targetId);
     final healed = _state.units[targetId];
     if (target == null) return refused(HostRule.unknownTarget);
-    if (healed != null && !_within(unit, healed.cell!, _reach)) {
+    // UNIT-35, HQ-50: within its heal's reach (`heal_range_m`).
+    final reach = unit.type.role.heal?.rangeM;
+    if (healed != null &&
+        reach != null &&
+        !_within(unit, healed.cell!, reach)) {
       return refused(HostRule.tooFar);
     }
     final result = _roleActions.heal(
@@ -907,37 +882,6 @@ final class CommandHandler {
       return [
         UnitHealed(unitId: unit.id, targetId: targetId, hp: health.current),
       ];
-    });
-  }
-
-  /// The HQ heals a unit of its team within `hq.heal_range_m` (HQ-50): the
-  /// HQ's own AP, no money and no XP, as the HQ is no unit.
-  OrderPlan _hqHeal(SectionState section, String targetId) {
-    final team = _state.teams[section.team]!;
-    final target = _targetFor(team.id, targetId);
-    if (target == null) return refused(HostRule.unknownTarget);
-    final healed = _state.units[targetId];
-    final hq = battle.settings.hq;
-    if (healed != null &&
-        (healed.cell!.surface != team.hq.cell.surface ||
-            world.distanceM(team.hq.cell, healed.cell!) > hq.healRangeM)) {
-      return refused(HostRule.tooFar);
-    }
-    final result = healFromHq(
-      hq: hq,
-      target: target,
-      health: healed?.health ?? const Health(current: 0, max: 0),
-      pool: team.hq.pool,
-      now: _now,
-    );
-    if (result case ActionRefused(:final reason)) return _refusedFor(reason);
-    final Healed(:at, :pool, :health) = result as Healed;
-    return planAt(at, _now, () {
-      battle.change(
-        (state) => state.withTeam(team.withHq(team.hq.withPool(pool))),
-      );
-      _put(_state.units[targetId]!.copyWith(health: health));
-      return [HqHealed(team: team.id, targetId: targetId, hp: health.current)];
     });
   }
 
@@ -1118,12 +1062,6 @@ final class CommandHandler {
   /// The cell of [targetId], whether it flies, its armor and defense, and
   /// the height of its hit volume.
   (CellRef, bool, String, double, double)? _targetCell(String targetId) {
-    if (targetId.startsWith('hq-')) {
-      final team = _state.teams[targetId.substring(3)];
-      return team == null || team.eliminated
-          ? null
-          : (team.hq.cell, false, 'hq', 0.0, battle.settings.hq.hitBox.height);
-    }
     final target = _state.units[targetId];
     if (target == null || !target.onField) return null;
     return (
@@ -1143,24 +1081,16 @@ final class CommandHandler {
         : 0;
   }
 
-  /// Whether the unit or the HQ [targetId], which the battle has, is of
-  /// [unit]'s team.
+  /// Whether the unit [targetId], which the battle has, is of [unit]'s
+  /// team.
   bool _isFriendOf(UnitState unit, String targetId) =>
-      targetId.startsWith('hq-')
-      ? targetId.substring(3) == _teamOf(unit)
-      : _teamOf(_state.units[targetId]!) == _teamOf(unit);
+      _teamOf(_state.units[targetId]!) == _teamOf(unit);
 
   /// The damage of [weapon] to [targetId]. Only a first-person shot hits a
   /// friend this way, by accident: a fire order aims at enemies only
   /// (decision 247).
   double _damageTo(WeaponType weapon, String targetId, UnitState shooter) {
     final friendly = _isFriendOf(shooter, targetId);
-    if (targetId.startsWith('hq-')) {
-      return _damage.hit(
-        weapon,
-        DamageTarget(armorType: 'hq', friendly: friendly),
-      );
-    }
     final target = _state.units[targetId]!;
     return _damage.hit(
       weapon,
@@ -1190,7 +1120,7 @@ final class CommandHandler {
         return [
           Attacked(
             attackerId: unit.id,
-            sectionId: unit.sectionId,
+            sectionId: unit.sectionId!,
             weapon: state.weapon!.id,
             hit: hit,
             impacts: impacts,
@@ -1214,31 +1144,6 @@ final class CommandHandler {
     double amount,
     int seq,
   ) {
-    if (targetId.startsWith('hq-')) {
-      final team = _state.teams[targetId.substring(3)]!;
-      final health = team.hq.health.damaged(amount);
-      battle.change(
-        (state) => state.withTeam(
-          team.withHq(
-            HqState(
-              cell: team.hq.cell,
-              health: health,
-              pool: team.hq.pool,
-              movingUntil: team.hq.movingUntil,
-            ),
-          ),
-        ),
-      );
-      return [
-        Impact(
-          targetId: targetId,
-          targetType: 'hq',
-          damage: amount,
-          friendly: team.id == _teamOf(shooter),
-          result: health.isZero ? ImpactResult.killed : ImpactResult.damaged,
-        ),
-      ];
-    }
     final target = _state.units[targetId]!;
     final impacts = [_hurt(shooter, target, amount, seq)];
     final weapon = shooter.weapon.weapon!;
@@ -1265,7 +1170,7 @@ final class CommandHandler {
     final events = <BattleEvent>[
       if (dropped != null) _drop(dropped, unit.cell!, dropId),
     ];
-    if (unit.type.permadeath) {
+    if (unit.type.life.permadeath) {
       battle.change((state) => state.withoutUnit(unit.id));
     } else {
       events.addAll(sections.commanderDied(unit));
@@ -1273,7 +1178,7 @@ final class CommandHandler {
     return events;
   }
 
-  /// The unit [unitId] crushed now by the relic or HQ [by], whatever its
+  /// The unit [unitId] crushed now by the relic or unit [by], whatever its
   /// team: it dies (RELIC-25, decision 138). A unit that left the field
   /// since is spared.
   List<BattleEvent> crush(String unitId, {required String by}) {
@@ -1299,7 +1204,7 @@ final class CommandHandler {
         moraleValue: target.morale,
         ap: target.pool.apAt(_now),
         attackerSectionHasRoom: sections.hasRoom(
-          _state.sections[shooter.sectionId]!,
+          _state.sections[shooter.sectionId!]!,
         ),
         random: battle.random,
       );
@@ -1309,12 +1214,12 @@ final class CommandHandler {
           _pending.addAll(_dies(target, 'w-$seq-${target.id}'));
         case ZeroHpOutcome.defection:
           result = ImpactResult.defected;
-          _put(target.copyWith(sectionId: shooter.sectionId, health: health));
+          _put(target.copyWith(owner: shooter.owner, health: health));
         case ZeroHpOutcome.prisoner:
           result = ImpactResult.prisoner;
           _put(
             target.copyWith(
-              location: Prisoner(shooter.sectionId),
+              location: Prisoner(shooter.sectionId!),
               health: health,
               clearCell: true,
               clearMove: true,
@@ -1342,10 +1247,11 @@ final class CommandHandler {
     final aimed = world.cellAt(target);
     if (aimed == null) return refused(HostRule.offMap);
     final distance = world.distanceM(unit.cell!, aimed);
-    final section = unit.sectionId;
+    final section = unit.sectionId!;
     bool sees(UnitState observer) => fog.seesGround(observer, aimed);
     final onField = _state.units.values.where((u) => u.onField).toList();
-    final seen = onField.any((u) => u.sectionId == section && sees(u));
+    // Decision 264: the HQ sees for every section of its team.
+    final seen = onField.any((u) => _state.holds(section, u) && sees(u));
     // The scouts' reports are those of the fog of war (MAP-29, UNIT-36).
     final relayed =
         weapon.indirectFire &&
@@ -1434,13 +1340,6 @@ final class CommandHandler {
               id: other.id,
               position: world.pointOf(other.cell!, flying: other.flying),
               hitBox: other.type.hitBox,
-            ),
-        for (final team in _state.teams.values)
-          if (!team.eliminated)
-            ShotTarget(
-              id: hqId(team.id),
-              position: world.pointOf(team.hq.cell),
-              hitBox: battle.settings.hq.hitBox,
             ),
       ];
       final outcome = _firstPerson.fire(

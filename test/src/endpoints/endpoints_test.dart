@@ -214,7 +214,7 @@ void main() {
         settings: const EndpointSettings(maxMessage: 64),
       );
       final cases = [
-        (Uint8List.fromList([2, 99]), CloseCode.protocolError),
+        (Uint8List.fromList([3, 99]), CloseCode.protocolError),
         ('not json', CloseCode.protocolError),
         (42, CloseCode.protocolError),
         (frameOf(const Heartbeat()), CloseCode.protocolError),
@@ -878,7 +878,7 @@ void main() {
             await endpoints.call(
               'b-1',
               authorization: 'Bearer $key',
-              body: json.replaceFirst('"v":2', '"v":1'),
+              body: json.replaceFirst('"v":3', '"v":2'),
             ),
             400,
           ),
@@ -889,7 +889,7 @@ void main() {
           (await endpoints.call(
             'b-1',
             authorization: 'Bearer $key',
-            body: json.replaceFirst('"v":2', '"v":1'),
+            body: json.replaceFirst('"v":3', '"v":2'),
           )).message,
           const Goodbye(GoodbyeReason.unsupportedVersion),
         );

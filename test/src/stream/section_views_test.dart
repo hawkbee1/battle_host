@@ -23,6 +23,22 @@ void main() {
         ..place('soldier-2', const CellRef(56, 6));
     });
 
+    test("decisions 237 265 the HQ's own state goes to every section of its "
+        'team, and to no enemy', () {
+      final views = SectionViews(f.battle);
+      final hq = f.battle.state.units[hqId('team-1')]!;
+
+      for (final section in ['s-1', 's-3']) {
+        final own = views.unit(hq, section);
+        expect(own.private?.ap.max, hq.pool.max, reason: section);
+        expect(own.private?.sightRangeM, hq.type.stats.visionRange);
+      }
+      final enemy = views.unit(hq, 's-2');
+      expect(enemy.private, isNull);
+      expect(enemy.sectionId, isNull);
+      expect(enemy.team, 'team-1');
+    });
+
     test('COMBAT-02 the AP view of a unit carries the rate of its recovery '
         'delay, per hour', () {
       final views = SectionViews(f.battle);
@@ -36,8 +52,8 @@ void main() {
         ),
       );
 
-      final slow = views.unit(unit, unit.sectionId).private!.ap;
-      final quick = views.unit(fast, unit.sectionId).private!.ap;
+      final slow = views.unit(unit, unit.sectionId!).private!.ap;
+      final quick = views.unit(fast, unit.sectionId!).private!.ap;
 
       expect(slow.perHour, 1);
       expect(quick.perHour, 3600);
