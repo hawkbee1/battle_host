@@ -12,8 +12,9 @@ import '../../helpers/view_holder.dart';
 /// The ground [holder]'s section lights, as the client computes it from what
 /// the host sent: `battle_client`'s [HeldView] of the messages, and
 /// [GroundSight] on the map as built with the delta layer the host sent, from
-/// each own unit's position, sight range and the weather (M7 Issue 9), and
-/// from its team's HQ (HQ-52, decision 264). Cell indices `y × width + x`.
+/// each unit whose own state it holds: its own units and its team's HQ
+/// (M7 Issue 9, HQ-52, decisions 264, 265), from its position, sight range
+/// and the weather. Cell indices `y × width + x`.
 Set<int> _clientLit(Battle battle, ViewHolder holder) {
   final definitions = battle.definitions;
   final view = HeldView();
@@ -37,43 +38,29 @@ Set<int> _clientLit(Battle battle, ViewHolder holder) {
       ),
     );
   }
-  final hq = definitions.battle.hq;
-  // Its own team's HQ is the one whose AP it is told (HqView.ap).
-  final own = view.hqs.values.where((hq) => hq.ap != null).firstOrNull;
-  if (own != null) {
-    lit.addAll(
-      sight.seenFrom(
-        from: sight.cellAt(own.position)!,
-        flying: false,
-        heightM: hq.hitBox.height,
-        rangeM: hq.sightM,
-        weather: battle.state.weather,
-      ),
-    );
-  }
   return lit;
 }
 
 /// The ground the HQ of [team] sees, by the host's own lines and vision
-/// rules (`World.sightLine`, `Vision.sees`), as the fog sees from it: from
-/// the top of its hit volume to a soldier standing on each cell (decision
-/// 246), `hq.sight_m` far (HQ-52).
+/// rules (`World.sightLine`, `Vision.sees`): from the top of its hit volume
+/// to a soldier standing on each cell (decision 246), as far as its type's
+/// vision range (HQ-52, decision 265).
 Set<int> _hostHqLit(Battle battle, String team) {
   final navigation = battle.map.host.navigation;
   final vision = Vision(planData.terrain);
-  final hq = battle.settings.hq;
-  final at = battle.state.teams[team]!.hq.cell;
+  final hq = battle.state.units[hqId(team)]!;
+  final at = hq.cell!;
   return {
     for (var y = 0; y < navigation.depth; y++)
       for (var x = 0; x < navigation.width; x++)
         if (vision.sees(
-          visionRange: hq.sightM,
+          visionRange: hq.type.stats.visionRange,
           observeBonusM: 0,
           weather: battle.state.weather,
           line: battle.orders.world.sightLine(
             at,
             CellRef(x, y),
-            fromHeightM: hq.hitBox.height,
+            fromHeightM: hq.type.hitBox.height,
             toHeightM: vision.terrain.vision.groundTargetHeightM,
           ),
         ))
@@ -81,14 +68,16 @@ Set<int> _hostHqLit(Battle battle, String team) {
   };
 }
 
-/// The ground [sectionId]'s own units see, by the host's own fog: what
-/// `FogOfWar.seesGround` says of each cell (COMBAT-12), and what its team's
-/// HQ sees (HQ-52, decision 264).
+/// The ground [sectionId]'s own units and its team's HQ see, by the host's
+/// own fog: what `FogOfWar.seesGround` says of each cell (COMBAT-12, HQ-52,
+/// decisions 264, 265).
 Set<int> _hostLit(Battle battle, String sectionId) {
   final navigation = battle.map.host.navigation;
+  final team = battle.state.sections[sectionId]!.team;
   final lit = <int>{};
   for (final unit in battle.state.units.values) {
-    if (unit.sectionId != sectionId || !unit.onField) continue;
+    final own = unit.sectionId == sectionId || unit.isOfTeam(team);
+    if (!own || !unit.onField) continue;
     for (var y = 0; y < navigation.depth; y++) {
       for (var x = 0; x < navigation.width; x++) {
         if (battle.orders.fog.seesGround(unit, CellRef(x, y))) {
@@ -96,10 +85,6 @@ Set<int> _hostLit(Battle battle, String sectionId) {
         }
       }
     }
-  }
-  final team = battle.state.sections[sectionId]!.team;
-  if (!battle.state.teams[team]!.eliminated) {
-    lit.addAll(_hostHqLit(battle, team));
   }
   return lit;
 }
@@ -168,18 +153,9 @@ void main() {
     for (final weather in planData.battle.weather.states) {
       test('HQ-52 decision 264 the HQ lights the ground of every section of '
           'its team by the ridge, in $weather weather', () {
-        final f = FogFixture()..weather(weather);
-        f.battle.change(
-          (state) => state.withTeam(
-            state.teams['team-1']!.withHq(
-              HqState(
-                cell: const CellRef(48, 15),
-                health: state.teams['team-1']!.hq.health,
-                pool: state.teams['team-1']!.hq.pool,
-              ),
-            ),
-          ),
-        );
+        final f = FogFixture()
+          ..weather(weather)
+          ..place(hqId('team-1'), const CellRef(48, 15));
         final holders = {
           for (final id in ['s-1', 's-3']) id: ViewHolder(),
         };

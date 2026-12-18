@@ -15,7 +15,6 @@ final _check = OrderPreCheck(
   units: planData.units,
   storage: planData.battle.storage,
   capture: planData.battle.capture,
-  hq: planData.battle.hq,
 );
 
 /// A battle of the valley where `soldier-1` holds [ap] AP now.
@@ -124,7 +123,7 @@ void main() {
         final f = OrdersFixture();
         final own = [
           for (final unit in f.battle.state.units.values)
-            if (unit.sectionId == 's-1' && unit.type.countsInSectionCap)
+            if (unit.sectionId == 's-1' && unit.type.life.countsInSectionCap)
               unit.id,
         ]..remove('commander-1');
         for (final (i, id) in own.indexed) {

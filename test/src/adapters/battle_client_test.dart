@@ -131,7 +131,6 @@ void main() {
 
   void expectSameView(client.HeldView view, SectionView host) {
     expect(view.units, equals({for (final u in host.units) u.unitId: u}));
-    expect(view.hqs, equals({for (final h in host.hqs) h.team: h}));
     expect(view.relics.values, orderedEquals(host.relics));
     expect(view.section, equals(host.section));
     expect(view.hold, equals(host.hold));
