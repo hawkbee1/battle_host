@@ -109,6 +109,8 @@ final class UnitState {
     this.cell,
     this.flying = false,
     this.movingUntil,
+    this.movingFrom,
+    this.movingSince,
     this.work,
     this.observation,
     this.xpHistory,
@@ -175,6 +177,13 @@ final class UnitState {
   /// The battle time its move ends, while it moves.
   final Duration? movingUntil;
 
+  /// The cell its move started from, while it moves: it is at [cell]
+  /// already, and the clients show it getting there (decision 236).
+  final CellRef? movingFrom;
+
+  /// The battle time its move started, while it moves.
+  final Duration? movingSince;
+
   /// Its build or repair, under way or interrupted.
   final Work? work;
 
@@ -188,8 +197,8 @@ final class UnitState {
   /// Whether it is on the field: deployed or carried.
   bool get onField => location is OnField;
 
-  /// This unit with the values given changed; [clearCell], [clearMove],
-  /// [clearWork] remove those.
+  /// This unit with the values given changed; [clearCell], [clearMove] (the
+  /// move's end, start and origin), [clearWork] remove those.
   UnitState copyWith({
     UnitOwner? owner,
     UnitType? type,
@@ -204,6 +213,8 @@ final class UnitState {
     CellRef? cell,
     bool? flying,
     Duration? movingUntil,
+    CellRef? movingFrom,
+    Duration? movingSince,
     Work? work,
     Observation? observation,
     bool clearCell = false,
@@ -225,6 +236,8 @@ final class UnitState {
     cell: clearCell ? null : cell ?? this.cell,
     flying: flying ?? this.flying,
     movingUntil: clearMove ? null : movingUntil ?? this.movingUntil,
+    movingFrom: clearMove ? null : movingFrom ?? this.movingFrom,
+    movingSince: clearMove ? null : movingSince ?? this.movingSince,
     work: clearWork ? null : work ?? this.work,
     observation: clearObservation ? null : observation ?? this.observation,
   );

@@ -220,7 +220,15 @@ final class UpdateStream {
       } else {
         if (view.position case final position?
             when position != sent.positions[id]) {
-          moved.add(UnitPosition(id, position, movingUntil: view.movingUntil));
+          moved.add(
+            UnitPosition(
+              id,
+              position,
+              movingUntil: view.movingUntil,
+              movingFrom: view.movingFrom,
+              movingSince: view.movingSince,
+            ),
+          );
         }
         if (view.private != null && view != sent.own[id]) ownUnits.add(view);
       }

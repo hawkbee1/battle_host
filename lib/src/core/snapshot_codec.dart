@@ -214,6 +214,8 @@ _Json _unit(UnitState unit) => {
   if (unit.cell case final cell?) 'cell': _cell(cell),
   'flying': unit.flying,
   ..._maybeTime('movingUntil', unit.movingUntil),
+  if (unit.movingFrom case final from?) 'movingFrom': _cell(from),
+  ..._maybeTime('movingSince', unit.movingSince),
   if (unit.work case final work?)
     'work': {
       'id': work.workId,
@@ -514,6 +516,8 @@ final class _Decoder {
       cell: unit.has('cell') ? unit.cell('cell') : null,
       flying: unit.flag('flying'),
       movingUntil: unit.maybeTime('movingUntil'),
+      movingFrom: unit.has('movingFrom') ? unit.cell('movingFrom') : null,
+      movingSince: unit.maybeTime('movingSince'),
       work: work == null
           ? null
           : Work(

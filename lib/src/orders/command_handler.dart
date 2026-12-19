@@ -335,6 +335,8 @@ final class CommandHandler {
         unit.copyWith(
           cell: stop,
           movingUntil: movement.arrivesAt,
+          movingFrom: unit.cell,
+          movingSince: _now,
           pool: movement.pool,
           work: work?.withAction(work.action.interruptedAt(_now)),
         ),
@@ -639,7 +641,14 @@ final class CommandHandler {
               .round(),
         );
     return PlanReady(() {
-      _put(unit.copyWith(movingUntil: endsAt));
+      // It takes off or lands where it stands: a move in place.
+      _put(
+        unit.copyWith(
+          movingUntil: endsAt,
+          movingFrom: unit.cell,
+          movingSince: _now,
+        ),
+      );
       battle.schedule(endsAt, FlightEnds(unit.id, flying: flying));
       return [
         TimeOnlyStarted(

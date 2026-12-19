@@ -31,6 +31,8 @@ final class SectionViews {
   UnitView unit(UnitState unit, String sectionId) {
     final cell = unit.cell;
     final location = unit.location;
+    final movingUntil = location is OnField ? _after(unit.movingUntil) : null;
+    final movingFrom = movingUntil == null ? null : unit.movingFrom;
     return UnitView(
       unitId: unit.id,
       unitType: unit.type.id,
@@ -41,7 +43,11 @@ final class SectionViews {
       position: location is OnField && cell != null
           ? positionOf(cell, flying: unit.flying)
           : null,
-      movingUntil: location is OnField ? _after(unit.movingUntil) : null,
+      movingUntil: movingUntil,
+      movingFrom: movingFrom == null
+          ? null
+          : positionOf(movingFrom, flying: unit.flying),
+      movingSince: movingFrom == null ? null : unit.movingSince,
       flying: unit.flying,
       weapon: unit.weapon.weapon?.id,
       private: !_state.holds(sectionId, unit)

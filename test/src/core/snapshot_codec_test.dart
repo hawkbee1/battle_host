@@ -39,6 +39,8 @@ Battle richBattle() {
             cell: const CellRef(10, 0),
             health: const Health(current: 10.5, max: 200),
             movingUntil: _s(6),
+            movingFrom: const CellRef(11, 0),
+            movingSince: _s(1),
           ),
         )
         .withUnit(

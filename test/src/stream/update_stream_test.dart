@@ -680,13 +680,17 @@ void main() {
       });
 
       test('decision 236 a unit that moves comes to the sections that see it '
-          'with the time it arrives', () {
-        final arrives = f.battle.time + const Duration(seconds: 30);
+          'with the time it arrives, and where and when it set off', () {
+        final since = f.battle.time;
+        final arrives = since + const Duration(seconds: 30);
+        final from = f.battle.state.units['soldier-2']!.cell!;
         f.battle.change(
           (state) => state.withUnit(
             state.units['soldier-2']!.copyWith(
               cell: const CellRef(24, 15),
               movingUntil: arrives,
+              movingFrom: from,
+              movingSince: since,
             ),
           ),
         );
@@ -696,8 +700,12 @@ void main() {
         final seen = holders['s-1']!.received.whereType<TickUpdate>().single;
         expect(seen.moved.single.unitId, 'soldier-2');
         expect(seen.moved.single.movingUntil, arrives);
+        expect(seen.moved.single.movingFrom, f.views.positionOf(from));
+        expect(seen.moved.single.movingSince, since);
         final own = holders['s-2']!.received.whereType<TickUpdate>().single;
         expect(own.ownUnits.single.movingUntil, arrives);
+        expect(own.ownUnits.single.movingFrom, f.views.positionOf(from));
+        expect(own.ownUnits.single.movingSince, since);
         expect(own.ownUnits.single.private, isNotNull);
       });
 

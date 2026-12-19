@@ -98,12 +98,15 @@ void main() {
 
   group('movement', () {
     test('MAP-04 a move without a path follows a searched one', () {
+      final from = f.unit('soldier-1').cell;
       final events = eventsOf(
         Move(unitId: 'soldier-1', to: centreOf(f.battle, const CellRef(4, 1))),
       );
 
       final soldier = f.unit('soldier-1');
       expect(soldier.cell, equals(const CellRef(4, 1)));
+      expect(soldier.movingFrom, equals(from));
+      expect(soldier.movingSince, equals(f.battle.time));
       final arrives = soldier.movingUntil!;
       expect(
         events,
@@ -268,16 +271,26 @@ void main() {
       });
 
       test('HQ-10 decision 236 a section that signs in during its move gets '
-          'its arrival time', () {
+          'its arrival time, and where and when its move started', () {
+        final from = hqUnit().cell!;
+        final since = f.battle.time;
         eventsOf(Move(unitId: hq, to: centreOf(f.battle, const CellRef(1, 0))));
-        final view = SectionViews(f.battle)
-            .whole('s-1', f.battle.orders.fog.of('s-1'));
+        f.wait(const Duration(minutes: 30));
+        SectionViews views() => SectionViews(f.battle);
+        UnitView seen() => views()
+            .whole('s-1', f.battle.orders.fog.of('s-1'))
+            .units
+            .singleWhere((unit) => unit.unitId == hq);
 
-        expect(
-          view.units.singleWhere((unit) => unit.unitId == hq).movingUntil,
-          equals(hqUnit().movingUntil),
-        );
         expect(hqUnit().movingUntil, isNotNull);
+        expect(seen().movingUntil, equals(hqUnit().movingUntil));
+        expect(seen().movingFrom, equals(views().positionOf(from)));
+        expect(seen().movingSince, equals(since));
+
+        f.wait(const Duration(hours: 2));
+        expect(seen().movingUntil, isNull);
+        expect(seen().movingFrom, isNull);
+        expect(seen().movingSince, isNull);
       });
 
       test('HQ-10 the manager moves the HQ', () {
@@ -1435,7 +1448,11 @@ void main() {
           ),
         ),
       );
-      expect(f.unit('helicopter-1').flying, isFalse);
+      final helicopter = f.unit('helicopter-1');
+      expect(helicopter.flying, isFalse);
+      // Decision 236: a move in place, from where it stands.
+      expect(helicopter.movingFrom, equals(helicopter.cell));
+      expect(helicopter.movingSince, equals(f.battle.time));
       f.wait(const Duration(seconds: 8));
       expect(f.unit('helicopter-1').flying, isTrue);
       expect(
