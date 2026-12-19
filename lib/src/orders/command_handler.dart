@@ -284,9 +284,9 @@ final class CommandHandler {
     }
     final goal = world.cellAt(to);
     if (goal == null) return refused(HostRule.offMap);
-    // MAP-38: a camp's goal and path stay on the ground; a searched path
-    // between two ground cells never leaves it.
-    if (unit.type.category == encampmentCategory &&
+    // MAP-38: a guild's storage place, its camp, stays on the ground; a
+    // searched path between two ground cells never leaves it.
+    if (unit.type.storagePlace == StoragePlaceRule.guild &&
         (goal.surface != groundSurface ||
             (path?.any((cell) => cell.island != null) ?? false))) {
       return refused(HostRule.islandUnreachable);
@@ -303,7 +303,7 @@ final class CommandHandler {
       :blockedAtM,
       :stop,
       :stopIndex,
-    ) = unit.type.unitInPath == UnitInPath.endsOrder
+    ) = unit.type.movement.unitInPath == UnitInPath.endsOrder
         ? _firstUnitOn(pathMover, cells, falls, unit.id)
         : (blockedAtM: null, stop: goal, stopIndex: cells.length - 1);
     // COMBAT-06, MAP-20, HQ-14, decision 245: the whole path is paid now,
@@ -346,7 +346,7 @@ final class CommandHandler {
         }
       }
       final landed = [
-        if (unit.type.fallCrushes)
+        if (unit.type.movement.fallCrushes)
           for (final cell in falls)
             if (cells.indexOf(cell) <= stopIndex)
               for (final other in _state.units.values.toList())
@@ -509,9 +509,7 @@ final class CommandHandler {
     medals: section.medals,
     commanderXp: _state.units.values
         .where(
-          (unit) =>
-              unit.sectionId == section.id &&
-              unit.type.category == commanderCategory,
+          (unit) => unit.sectionId == section.id && unit.type.life.leadsSection,
         )
         .fold(0, (xp, unit) => xp + unit.xp.earned),
   );
@@ -564,7 +562,7 @@ final class CommandHandler {
       weaponId: weapon,
       atStorage: _within(
         unit,
-        sections.portalOf(section),
+        sections.storageCellOf(section),
         battle.settings.storage.storeRadiusM,
       ),
       now: _now,
@@ -858,19 +856,16 @@ final class CommandHandler {
 
   OrderPlan _heal(UnitState unit, String targetId) {
     final target = _targetOf(unit, targetId);
-    final healed = _state.units[targetId];
     if (target == null) return refused(HostRule.unknownTarget);
-    // UNIT-35, HQ-50: within its heal's reach (`heal_range_m`).
-    final reach = unit.type.role.heal?.rangeM;
-    if (healed != null &&
-        reach != null &&
-        !_within(unit, healed.cell!, reach)) {
-      return refused(HostRule.tooFar);
-    }
+    final healed = _state.units[targetId]!;
     final result = _roleActions.heal(
       unit: unit.type,
       target: target,
-      health: healed?.health ?? const Health(current: 0, max: 0),
+      // Another surface is out of reach, as for every role action.
+      distanceM: healed.cell!.surface == unit.cell!.surface
+          ? world.distanceM(unit.cell!, healed.cell!)
+          : double.infinity,
+      health: healed.health,
       pool: unit.pool,
       now: _now,
     );
@@ -1120,7 +1115,7 @@ final class CommandHandler {
         return [
           Attacked(
             attackerId: unit.id,
-            sectionId: unit.sectionId!,
+            sectionId: unit.requiredSectionId,
             weapon: state.weapon!.id,
             hit: hit,
             impacts: impacts,
@@ -1204,7 +1199,7 @@ final class CommandHandler {
         moraleValue: target.morale,
         ap: target.pool.apAt(_now),
         attackerSectionHasRoom: sections.hasRoom(
-          _state.sections[shooter.sectionId!]!,
+          _state.sections[shooter.requiredSectionId]!,
         ),
         random: battle.random,
       );
@@ -1219,7 +1214,7 @@ final class CommandHandler {
           result = ImpactResult.prisoner;
           _put(
             target.copyWith(
-              location: Prisoner(shooter.sectionId!),
+              location: Prisoner(shooter.requiredSectionId),
               health: health,
               clearCell: true,
               clearMove: true,
@@ -1247,7 +1242,7 @@ final class CommandHandler {
     final aimed = world.cellAt(target);
     if (aimed == null) return refused(HostRule.offMap);
     final distance = world.distanceM(unit.cell!, aimed);
-    final section = unit.sectionId!;
+    final section = unit.requiredSectionId;
     bool sees(UnitState observer) => fog.seesGround(observer, aimed);
     final onField = _state.units.values.where((u) => u.onField).toList();
     // Decision 264: the HQ sees for every section of its team.

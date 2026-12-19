@@ -80,10 +80,13 @@ final class Relics implements BattleListener {
           break;
       }
     }
-    // HQ-18: a team whose HQ was destroyed, shot or crushed, is out.
-    for (final team in before.teams.keys) {
-      if (before.hqOf(team) != null && _state.hqOf(team) == null) {
-        more.addAll(_eliminate(team, EliminationCause.hqDestroyed));
+    // HQ-18: a team whose HQ was destroyed, shot or crushed, is out. The
+    // units' map is new whenever a unit changed.
+    if (!identical(before.units, _state.units)) {
+      for (final team in before.teams.keys) {
+        if (before.hqOf(team) != null && _state.hqOf(team) == null) {
+          more.addAll(_eliminate(team, EliminationCause.hqDestroyed));
+        }
       }
     }
     return [...more, ..._pushersMoved(before), ..._capturesLost()];
@@ -464,9 +467,7 @@ final class Relics implements BattleListener {
     battle.change((state) => state.withTeam(state.teams[team]!.out));
     final events = <BattleEvent>[];
     for (final unit in _state.units.values.toList()) {
-      if (_teamOf(unit) != team || !unit.onField || !unit.type.life.storable) {
-        continue;
-      }
+      if (_teamOf(unit) != team || !unit.onField) continue;
       battle.change(
         (state) => state.withUnit(
           unit.copyWith(

@@ -264,6 +264,36 @@ void main() {
           equals('blocked_by_enemy'),
         );
       });
+
+      group('HQ-03 HQ-27 the storage place each section gets', () {
+        String? storagePlaceOf(String section) =>
+            SectionViews(f.battle).section(section).storagePlaceId;
+
+        test("is its team's HQ without a guild", () {
+          expect(storagePlaceOf('s-1'), equals(hqId('team-1')));
+          expect(storagePlaceOf('s-2'), equals(hqId('team-2')));
+        });
+
+        test("is its guild's camp once on the field", () {
+          rebuild('s-1', xp: 1000000000, guildId: 'g-1', guildChief: true);
+          expect(storagePlaceOf('s-1'), equals(hqId('team-1')));
+
+          f.changeUnit(
+            'camp-1',
+            (unit) => unit.copyWith(
+              location: const Deployed(),
+              cell: const CellRef(4, 5),
+            ),
+          );
+          expect(storagePlaceOf('s-1'), equals('camp-1'));
+        });
+
+        test('is none once its HQ is destroyed (HQ-18)', () {
+          f.battle.change((state) => state.withoutUnit(hqId('team-1')));
+
+          expect(storagePlaceOf('s-1'), isNull);
+        });
+      });
     });
 
     group('the section cap (UNIT-39, decision 252)', () {

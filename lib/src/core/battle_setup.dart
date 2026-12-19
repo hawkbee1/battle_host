@@ -37,7 +37,7 @@ final class UnitSetup {
 /// [money], its section [xp], its spare [weapons] and its [units], kept
 /// between the battles of a war (UNIT-30), the [medals] its player holds,
 /// which rank him for the HQ manager role (SOC-29), its guild, whose camp
-/// is its portal (HQ-27, HQ-38), and whether the server runs it (AI-06).
+/// is its storage place (HQ-27, HQ-38), and whether the server runs it (AI-06).
 /// {@endtemplate}
 final class SectionSetup {
   /// {@macro section_setup}

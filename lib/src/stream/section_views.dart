@@ -1,8 +1,6 @@
 import 'package:battle_host/src/core/battle.dart';
 import 'package:battle_host/src/core/battle_state.dart';
 import 'package:battle_host/src/fog/fog_of_war.dart';
-import 'package:battle_host/src/orders/section_orders.dart'
-    show encampmentCategory;
 import 'package:battle_map/battle_map.dart' show MapObject;
 import 'package:battle_pathfinding/battle_pathfinding.dart' as nav;
 import 'package:battle_protocol/battle_protocol.dart';
@@ -122,7 +120,7 @@ final class SectionViews {
   ManagerNotice manager(String team) =>
       ManagerNotice(accountId: _state.teams[team]!.managerAccountId);
 
-  /// The own state of [sectionId].
+  /// The own state of [sectionId], with its storage place (HQ-27).
   SectionPrivate section(String sectionId) {
     final section = _state.sections[sectionId]!;
     return SectionPrivate(
@@ -155,6 +153,7 @@ final class SectionViews {
               },
             ),
       ],
+      storagePlaceId: battle.orders.sections.storagePlaceOf(section)?.id,
     );
   }
 
@@ -246,9 +245,9 @@ final class SectionViews {
       units: [
         for (final type in definitions.units.unitTypes.values)
           // Neither the commander nor the HQ is for sale (decision 210,
-          // HQ-01).
+          // HQ-01); the guild camp is its chief's to buy (ECO-06).
           if (type.life.forSale &&
-              type.category != encampmentCategory &&
+              type.owner != UnitOwnership.guildChief &&
               (type.id != testUnitId || battle.settings.testUnits))
             RosterUnit(
               unitType: type.id,

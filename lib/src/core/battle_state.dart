@@ -1,6 +1,7 @@
 import 'package:battle_host/src/core/battle_world.dart';
 import 'package:battle_pathfinding/battle_pathfinding.dart';
 import 'package:battle_rules/battle_rules.dart';
+import 'package:meta/meta.dart';
 
 /// {@template work}
 /// A build or a repair under way or interrupted: the [action] of
@@ -48,12 +49,20 @@ sealed class UnitOwner {
 /// {@template section_owner}
 /// A unit of the section [sectionId]: most units.
 /// {@endtemplate}
+@immutable
 final class SectionOwner extends UnitOwner {
   /// {@macro section_owner}
   const new(this.sectionId);
 
   /// The section.
   final String sectionId;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SectionOwner && other.sectionId == sectionId;
+
+  @override
+  int get hashCode => sectionId.hashCode;
 }
 
 /// {@template team_owner}
@@ -61,12 +70,19 @@ final class SectionOwner extends UnitOwner {
 /// team's manager orders it, and every section of the team holds its own
 /// state and its sight (HQ-09, decisions 237, 264).
 /// {@endtemplate}
+@immutable
 final class TeamOwner extends UnitOwner {
   /// {@macro team_owner}
   const new(this.team);
 
   /// The team.
   final String team;
+
+  @override
+  bool operator ==(Object other) => other is TeamOwner && other.team == team;
+
+  @override
+  int get hashCode => Object.hash(TeamOwner, team);
 }
 
 /// {@template unit_state}
@@ -110,8 +126,17 @@ final class UnitState {
     TeamOwner() => null,
   };
 
+  /// Its section, where only a section's unit can be: a shooter (a unit
+  /// its team owns has no weapon, HQ-17) or a prisoner (the HQ is never
+  /// spared, decision 149). Throws a [StateError] for a unit its team owns;
+  /// a new kind of owner must be decided here.
+  String get requiredSectionId => switch (owner) {
+    SectionOwner(:final sectionId) => sectionId,
+    TeamOwner() => throw StateError('$id is owned by its team'),
+  };
+
   /// Whether its team owns it.
-  bool isOfTeam(String team) => switch (owner) {
+  bool isOwnedByTeam(String team) => switch (owner) {
     TeamOwner(team: final owner) => owner == team,
     SectionOwner() => false,
   };
@@ -557,7 +582,7 @@ final class BattleState {
     for (final unit in units.values)
       if (unit.location case Prisoner(:final captorSectionId)
           when captorSectionId == captor)
-        unit.id: unit.sectionId!,
+        unit.id: unit.requiredSectionId,
   });
 
   /// The team of [unit].
@@ -576,7 +601,7 @@ final class BattleState {
   /// The HQ of [team]: its one unit placed at its starting point (HQ-01,
   /// `UnitLife.onePerTeam`); null once destroyed.
   UnitState? hqOf(String team) => units.values
-      .where((unit) => unit.isOfTeam(team) && unit.type.life.onePerTeam)
+      .where((unit) => unit.isOwnedByTeam(team) && unit.type.life.onePerTeam)
       .firstOrNull;
 
   /// This state with [unit] in place of the unit of its ID.

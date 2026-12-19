@@ -19,6 +19,7 @@ dependencies:
   dart_appwrite: ^31.1.0
   hawkbee_schema: ^0.1.0
   mason_logger: ^0.3.5
+  meta: ^1.16.0
   sentry: ^10.3.0
 
 dev_dependencies:

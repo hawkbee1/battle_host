@@ -87,7 +87,7 @@ final class RunCommand extends Command<int> {
     final counts = map.host.hqStarts.keys.toList()..sort();
     final teamCount = teams ?? counts.first;
     final commander = definitions.units.unitTypes.values.firstWhere(
-      (type) => type.category == 'commander',
+      (type) => type.life.leadsSection,
     );
     final battle = host.start(
       BattleSetup(

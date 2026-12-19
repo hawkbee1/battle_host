@@ -1,6 +1,5 @@
 import 'package:battle_host/src/core/battle.dart';
 import 'package:battle_host/src/core/battle_state.dart';
-import 'package:battle_host/src/orders/section_orders.dart';
 import 'package:battle_host/src/orders/world.dart';
 import 'package:battle_protocol/battle_protocol.dart';
 import 'package:battle_rules/battle_rules.dart';
@@ -233,8 +232,7 @@ final class Rewards implements BattleListener {
       final left = _state.units.values
           .where(
             (unit) =>
-                unit.sectionId == section.id &&
-                unit.type.category != commanderCategory,
+                unit.sectionId == section.id && !unit.type.life.leadsSection,
           )
           .length;
       battle.change(
@@ -316,7 +314,7 @@ final class StorageLocks implements BattleListener {
       final unit = before.units[unitId];
       return unit != null &&
           unit.sectionId == sectionId &&
-          unit.type.category == commanderCategory;
+          unit.type.life.leadsSection;
     }
 
     return events.any(

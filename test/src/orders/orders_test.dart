@@ -235,7 +235,7 @@ void main() {
 
     group('the HQ, a unit of its team (decision 265)', () {
       final hq = hqId('team-1');
-      final heal = planData.units.unitTypes['hq']!.role.heal!;
+      final heal = planData.units.unitTypes['hq']!.heal!;
       const near = CellRef(0, 1);
 
       UnitState hqUnit() => f.unit(hq);
@@ -256,9 +256,28 @@ void main() {
         final unit = hqUnit();
         expect(unit.cell, equals(const CellRef(0, 0)));
         expect(unit.sectionId, isNull);
-        expect(unit.isOfTeam('team-1'), isTrue);
+        expect(unit.isOwnedByTeam('team-1'), isTrue);
         expect(unit.location, isA<Deployed>());
         expect(f.battle.state.hqOf('team-1')?.id, equals(hq));
+      });
+
+      test('decision 265 it has no section, where a shooter or a prisoner '
+          'needs one', () {
+        expect(f.unit('soldier-1').requiredSectionId, equals('s-1'));
+        expect(() => hqUnit().requiredSectionId, throwsStateError);
+      });
+
+      test('HQ-10 decision 236 a section that signs in during its move gets '
+          'its arrival time', () {
+        eventsOf(Move(unitId: hq, to: centreOf(f.battle, const CellRef(1, 0))));
+        final view = SectionViews(f.battle)
+            .whole('s-1', f.battle.orders.fog.of('s-1'));
+
+        expect(
+          view.units.singleWhere((unit) => unit.unitId == hq).movingUntil,
+          equals(hqUnit().movingUntil),
+        );
+        expect(hqUnit().movingUntil, isNotNull);
       });
 
       test('HQ-10 the manager moves the HQ', () {
@@ -266,7 +285,7 @@ void main() {
           Move(unitId: hq, to: centreOf(f.battle, const CellRef(1, 0))),
         );
         expect(free.single, isA<MoveStarted>());
-        expect(hqUnit().cell, const CellRef(1, 0));
+        expect(hqUnit().cell, equals(const CellRef(1, 0)));
         expect(
           refusalOf(Move(unitId: hq, to: Position.metres(-5, 5, 10))),
           equals('off_map'),
@@ -284,24 +303,28 @@ void main() {
         expect(moved.pool.apAt(f.battle.time), closeTo(before - 2, 1e-6));
       });
 
-      test("HQ-09 only its team's manager orders it", () {
-        addSection('s-3', 'team-1');
-        final to = centreOf(f.battle, const CellRef(1, 0));
+      group("HQ-09 only its team's manager orders it", () {
+        test('another section of its team is refused', () {
+          addSection('s-3', 'team-1');
 
-        expect(
-          refusalOf(
-            Move(unitId: hq, to: to),
-            section: 's-3',
-          ),
-          'not_manager',
-        );
-        expect(
-          refusalOf(
-            Move(unitId: hq, to: to),
-            section: 's-2',
-          ),
-          'not_your_unit',
-        );
+          expect(
+            refusalOf(
+              Move(unitId: hq, to: centreOf(f.battle, const CellRef(1, 0))),
+              section: 's-3',
+            ),
+            equals('not_manager'),
+          );
+        });
+
+        test('a section of another team is refused', () {
+          expect(
+            refusalOf(
+              Move(unitId: hq, to: centreOf(f.battle, const CellRef(1, 0))),
+              section: 's-2',
+            ),
+            equals('not_your_unit'),
+          );
+        });
       });
 
       test('HQ-14 refuses an HQ move beyond its AP', () {
@@ -310,7 +333,7 @@ void main() {
         final to = centreOf(f.battle, const CellRef(1, 0));
 
         expect(refusalOf(Move(unitId: hq, to: to)), equals('not_enough_ap'));
-        expect(hqUnit().cell, cell);
+        expect(hqUnit().cell, equals(cell));
         // 10 m at 0.2 AP per metre: back within a day at 1 AP per hour.
         f.wait(const Duration(days: 1));
         expect(eventsOf(Move(unitId: hq, to: to)).single, isA<MoveStarted>());
@@ -334,18 +357,35 @@ void main() {
             ),
           ),
         );
-        expect(hqUnit().cell, const CellRef(1, 0));
+        expect(hqUnit().cell, equals(const CellRef(1, 0)));
       });
 
-      test('HQ-17 it has no weapon, is never stored nor deployed', () {
-        expect(refusalOf(Fire(unitId: hq, targetId: 'soldier-2')), 'no_weapon');
-        expect(refusalOf(Store(unitId: hq)), 'never_stored');
-        expect(refusalOf(Recall(unitId: hq)), 'never_stored');
-        expect(refusalOf(Deploy(unitId: hq)), 'not_stored');
-        expect(
-          refusalOf(SwapWeapon(unitId: hq, weapon: 'rifle')),
-          'not_allowed',
-        );
+      group('HQ-17 it has no weapon, is never stored nor deployed', () {
+        test('a shot is refused', () {
+          expect(
+            refusalOf(Fire(unitId: hq, targetId: 'soldier-2')),
+            equals('no_weapon'),
+          );
+        });
+
+        test('a store is refused', () {
+          expect(refusalOf(Store(unitId: hq)), equals('never_stored'));
+        });
+
+        test('a recall is refused', () {
+          expect(refusalOf(Recall(unitId: hq)), equals('never_stored'));
+        });
+
+        test('a deploy is refused', () {
+          expect(refusalOf(Deploy(unitId: hq)), equals('not_stored'));
+        });
+
+        test('a weapon swap is refused', () {
+          expect(
+            refusalOf(SwapWeapon(unitId: hq, weapon: 'rifle')),
+            equals('not_allowed'),
+          );
+        });
       });
 
       group('HQ-50 the HQ heals', () {
@@ -362,20 +402,23 @@ void main() {
               UnitHealed(unitId: hq, targetId: 'soldier-1', hp: 50 + heal.hp),
             ]),
           );
-          expect(f.unit('soldier-1').health.current, 50 + heal.hp);
+          expect(f.unit('soldier-1').health.current, equals(50 + heal.hp));
           expect(
             hqUnit().pool.apAt(f.battle.time),
             closeTo(hqUnit().pool.max - heal.ap, 1e-6),
           );
-          expect(hqUnit().xp.earned, 0);
-          expect(f.battle.state.sections['s-1']!.money, money);
-          expect(f.battle.state.sections['s-1']!.xp, xp);
+          expect(hqUnit().xp.earned, equals(0));
+          expect(f.battle.state.sections['s-1']!.money, equals(money));
+          expect(f.battle.state.sections['s-1']!.xp, equals(xp));
         });
 
         test('a unit on another surface is refused', () {
           place('soldier-1', const CellRef(0, 1, surface: 'sky'));
 
-          expect(refusalOf(Heal(unitId: hq, targetId: 'soldier-1')), 'too_far');
+          expect(
+            refusalOf(Heal(unitId: hq, targetId: 'soldier-1')),
+            equals('too_far'),
+          );
         });
 
         test('an enemy, an HQ and an unknown target are refused', () {
@@ -383,17 +426,20 @@ void main() {
 
           expect(
             refusalOf(Heal(unitId: hq, targetId: 'soldier-2')),
-            'target_not_friendly',
+            equals('target_not_friendly'),
           );
-          expect(refusalOf(Heal(unitId: hq, targetId: hq)), 'target_is_hq');
+          expect(
+            refusalOf(Heal(unitId: hq, targetId: hq)),
+            equals('target_not_healable'),
+          );
           expect(
             refusalOf(Heal(unitId: hq, targetId: 'nobody')),
-            'unknown_target',
+            equals('unknown_target'),
           );
           place('medic-1', near);
           expect(
             refusalOf(Heal(unitId: 'medic-1', targetId: hq)),
-            'target_is_hq',
+            equals('target_not_healable'),
           );
         });
 
@@ -441,7 +487,10 @@ void main() {
           );
 
           place('soldier-1', CellRef(cell.x, cell.y + 3));
-          expect(refusalOf(Heal(unitId: hq, targetId: 'soldier-1')), 'too_far');
+          expect(
+            refusalOf(Heal(unitId: hq, targetId: 'soldier-1')),
+            equals('too_far'),
+          );
         });
 
         test('a stored unit and an enemy HQ are not targets', () {
@@ -1644,7 +1693,7 @@ void main() {
       place('engineer-1', const CellRef(1, 0));
       expect(
         refusalOf(const Repair(unitId: 'engineer-1', targetId: 'hq-team-1')),
-        equals('target_is_hq'),
+        equals('target_not_healable'),
       );
       expect(
         refusalOf(Fire(unitId: hqId('team-1'), targetId: 'soldier-2')),
@@ -1693,7 +1742,7 @@ void main() {
       place('medic-1', const CellRef(1, 0));
       expect(
         refusalOf(const Heal(unitId: 'medic-1', targetId: 'hq-team-1')),
-        equals('target_is_hq'),
+        equals('target_not_healable'),
       );
     });
 

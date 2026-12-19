@@ -298,8 +298,17 @@ void main() {
 
     group('eliminations', () {
       test('HQ-18 HQ-19 HQ-20 HQ-45 a destroyed HQ eliminates its team, stores '
-          'its units on the field, and the last HQ wins', () {
+          'its units on the field, its guild camp included, and the last HQ '
+          'wins', () {
         f
+          ..changeUnit(
+            'camp-1',
+            (camp) => camp.copyWith(
+              owner: const SectionOwner('s-2'),
+              location: const Deployed(),
+              cell: const CellRef(10, 1),
+            ),
+          )
           ..changeUnit(
             'soldier-3',
             (unit) => unit.copyWith(location: const Stored(), clearCell: true),
@@ -334,6 +343,7 @@ void main() {
         );
         expect(f.battle.state.teams['team-2']!.eliminated, isTrue);
         expect(f.unit('soldier-2').location, isA<Stored>());
+        expect(f.unit('camp-1').location, isA<Stored>());
         expect(events, isNot(contains(const UnitStored(unitId: 'soldier-3'))));
         expect(f.battle.state.eliminated, equals(['team-2']));
       });

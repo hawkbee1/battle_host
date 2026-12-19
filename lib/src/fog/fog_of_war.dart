@@ -29,12 +29,12 @@ final class SectionSight {
 
 /// What a unit's sight depends on: where it stands on the field, if it
 /// does, and its sight values. A unit whose key changed is checked again.
-/// Its `owner` is its section, or `@team` for a unit its team owns.
+/// Its `owner` is its section, or its team for a unit its team owns.
 typedef _Key = ({
   CellRef? cell,
   bool target,
   bool flying,
-  String owner,
+  UnitOwner owner,
   String team,
   double visionRange,
   double bonus,
@@ -97,7 +97,7 @@ final class FogOfWar {
 
   final _watches = <String, _Watch>{};
   final _grid = <(int, int), Set<String>>{};
-  final _members = <String, Set<String>>{};
+  final _members = <UnitOwner, Set<String>>{};
   var _reporters = <String, Set<String>>{};
   final _sights = <String, SectionSight>{};
 
@@ -264,28 +264,22 @@ final class FogOfWar {
     cell: unit.onField ? unit.cell : null,
     target: unit.location is Deployed,
     flying: unit.flying,
-    owner: unit.sectionId ?? _teamKey(state.teamOf(unit)),
+    owner: unit.owner,
     team: state.teamOf(unit),
     visionRange: unit.type.stats.visionRange,
     bonus: unit.observation?.bonusAt(time) ?? 0,
     heightM: unit.type.hitBox.height,
   );
 
-  /// The owner key of the units [team] owns: no section ID starts with `@`.
-  static String _teamKey(String team) => '@$team';
-
   /// Whether [key] is of a unit its team owns.
-  static bool _teamOwned(_Key key) => key.owner == _teamKey(key.team);
+  static bool _teamOwned(_Key key) => key.owner is TeamOwner;
 
   /// The sections whose sets [key]'s unit is in, as their own: its
   /// section, or every section of its team (MAP-49).
-  void _owners(_Key key, Set<String> stale) {
-    if (_teamOwned(key)) {
-      stale.addAll(_sectionsOf(key.team));
-    } else {
-      stale.add(key.owner);
-    }
-  }
+  void _owners(_Key key, Set<String> stale) => switch (key.owner) {
+    SectionOwner(:final sectionId) => stale.add(sectionId),
+    TeamOwner(:final team) => stale.addAll(_sectionsOf(team)),
+  };
 
   /// The farthest [key] may see: its effective vision on the line most in
   /// its favour, with no forest and the whole height bonus (MAP-31 to
@@ -444,7 +438,10 @@ final class FogOfWar {
 
   SectionSight _build(String sectionId) {
     final team = _teamOfSection(sectionId);
-    final own = {...?_members[sectionId], ...?_members[_teamKey(team)]};
+    final own = {
+      ...?_members[SectionOwner(sectionId)],
+      ...?_members[TeamOwner(team)],
+    };
     final units = <String>{...own};
     for (final id in own) {
       units.addAll(_watches[id]!.sees);

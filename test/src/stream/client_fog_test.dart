@@ -76,7 +76,7 @@ Set<int> _hostLit(Battle battle, String sectionId) {
   final team = battle.state.sections[sectionId]!.team;
   final lit = <int>{};
   for (final unit in battle.state.units.values) {
-    final own = unit.sectionId == sectionId || unit.isOfTeam(team);
+    final own = unit.sectionId == sectionId || unit.isOwnedByTeam(team);
     if (!own || !unit.onField) continue;
     for (var y = 0; y < navigation.depth; y++) {
       for (var x = 0; x < navigation.width; x++) {
