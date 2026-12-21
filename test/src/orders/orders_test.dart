@@ -1808,6 +1808,11 @@ void main() {
             ),
           ]),
         );
+        // UNIT-06 decision 269: an observation is a special action.
+        final xp = XpRules(planData.units.progression).split(
+          planData.units.progression.xpSources.action(UnitAction.observe),
+        );
+        expect(f.unit('scout-1').xp.earned, closeTo(xp.unit, 1e-9));
         final to = centreOf(f.battle, const CellRef(3, 2));
         expect(refusalOf(Move(unitId: 'scout-1', to: to)), equals('observing'));
         expect(refusalOf(const Observe(unitId: 'soldier-1')), 'not_in_actions');
@@ -1959,6 +1964,11 @@ void main() {
         final relic = f.battle.state.relics['relic-1']!;
         expect(relic.pushPot!.ap, equals(10));
         expect(relic.pushPath, equals(const [CellRef(0, 3), CellRef(0, 4)]));
+        // UNIT-06 decision 269: each push is a special action.
+        final xp = XpRules(
+          planData.units.progression,
+        ).split(planData.units.progression.xpSources.action(UnitAction.push));
+        expect(f.unit('soldier-1').xp.earned, closeTo(xp.unit, 1e-9));
       },
     );
 

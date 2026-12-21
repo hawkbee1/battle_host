@@ -136,6 +136,7 @@ final class ViewHolder implements SectionSubscriber {
         position: position ?? unit.position,
         flying: unit.flying,
         weapon: unit.weapon,
+        level: unit.level,
         private: unit.private,
       );
 

@@ -27,9 +27,11 @@ final class SectionViews {
     return Position.metres(point.x, point.y, point.z);
   }
 
-  /// [unit] as [sectionId] sees it.
+  /// [unit] as [sectionId] sees it: its level only for a unit of a section
+  /// of [sectionId]'s team (UNIT-48), none for the HQ.
   UnitView unit(UnitState unit, String sectionId) {
     final cell = unit.cell;
+    final team = _state.teamOf(unit);
     final location = unit.location;
     final movingUntil = location is OnField ? _after(unit.movingUntil) : null;
     final movingFrom = movingUntil == null ? null : unit.movingFrom;
@@ -37,7 +39,7 @@ final class SectionViews {
       unitId: unit.id,
       unitType: unit.type.id,
       sectionId: unit.sectionId,
-      team: _state.teamOf(unit),
+      team: team,
       hp: unit.health.current,
       maxHp: unit.health.max,
       position: location is OnField && cell != null
@@ -50,6 +52,9 @@ final class SectionViews {
       movingSince: movingFrom == null ? null : unit.movingSince,
       flying: unit.flying,
       weapon: unit.weapon.weapon?.id,
+      level: unit.sectionId != null && team == _state.sections[sectionId]?.team
+          ? battle.orders.sections.levelOf(unit)
+          : null,
       private: !_state.holds(sectionId, unit)
           ? null
           : UnitPrivate(
@@ -266,6 +271,10 @@ final class SectionViews {
         for (final weapon in definitions.combat.weaponTypes.keys)
           RosterWeapon(weapon: weapon, price: prices.priceOf(weapon)),
       ],
+      sharing: RosterSharing(
+        radiusM: prices.sharing.radiusM,
+        unitFeePerLevel: prices.sharing.unitFeePerLevel,
+      ),
     );
   }
 }

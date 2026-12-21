@@ -27,6 +27,7 @@ final class SectionOrders {
         morale: battle.definitions.combat.morale,
       ),
       _money = MoneyRules(battle.definitions.economy),
+      _sharing = SharingRules(battle.definitions.economy.sharing),
       _levels = SectionLevel(battle.definitions.units.progression),
       _evolution = Evolution(battle.definitions.units.trees);
 
@@ -38,6 +39,7 @@ final class SectionOrders {
 
   final StorageRules _storage;
   final MoneyRules _money;
+  final SharingRules _sharing;
   final SectionLevel _levels;
   final Evolution _evolution;
 
@@ -361,9 +363,98 @@ final class SectionOrders {
     };
   }
 
-  // Transfers (ECO-08 to ECO-11, ECO-19).
+  // Transfers and sharing (ECO-08 to ECO-11, ECO-19, ECO-23 to ECO-25).
 
-  /// [from] sends [amount] w€ to [toSectionId].
+  /// How far apart the commanders of [one] and [other] stand, in metres;
+  /// null when either is off the field or they stand on different surfaces
+  /// (decision 270).
+  double? commandersApartM(SectionState one, SectionState other) {
+    final a = _commanderOnField(one)?.cell;
+    final b = _commanderOnField(other)?.cell;
+    if (a == null || b == null || a.surface != b.surface) return null;
+    return world.distanceM(a, b);
+  }
+
+  UnitState? _commanderOnField(SectionState section) => _state.units.values
+      .where(
+        (unit) =>
+            unit.sectionId == section.id &&
+            unit.type.life.leadsSection &&
+            unit.onField,
+      )
+      .firstOrNull;
+
+  bool _carriesUnits(UnitState unit) => _state.units.values.any(
+    (other) => switch (other.location) {
+      Carried(:final transportId) => transportId == unit.id,
+      _ => false,
+    },
+  );
+
+  /// The level of [unit], from the XP it has earned (UNIT-48).
+  int levelOf(UnitState unit) => _levels.unitLevel(unit.xp.earned);
+
+  /// [from]'s commander sends its unit [unitId] to [toSectionId]'s, within
+  /// reach (ECO-23 to ECO-25, decision 270). The unit changes section where
+  /// it stands, stored or on the field; its move, work and observation end.
+  /// The sender pays `unit_fee_per_level` per level of the unit, destroyed.
+  OrderPlan sendUnit(SectionState from, String unitId, String toSectionId) {
+    final to = _state.sections[toSectionId];
+    if (to == null) return refused(HostRule.unknownSection);
+    if (to.id == from.id) return refused(HostRule.toItself);
+    if (to.team != from.team) return refused(TransferRefusal.otherTeam);
+    final unit = _state.units[unitId];
+    if (unit == null) {
+      return refused(RightProblem.unknownUnit);
+    }
+    if (unit.sectionId != from.id) {
+      return refused(RightProblem.notYourUnit);
+    }
+    final location = unit.location;
+    final stored = location is Stored;
+    final counted = _counted(to);
+    final result = _sharing.sendUnit(
+      sendable:
+          _sharing.typeSendable(unit.type) &&
+          (stored || location is Deployed) &&
+          !_carriesUnits(unit),
+      withinReach: _sharing.withinReach(commandersApartM(from, to)),
+      levelReached: mayReceive(to, unit.type),
+      receiverHasRoom: stored
+          ? _levels.hasStorageRoom(
+              level: _levels.levelFor(to.xp),
+              owned: counted.length,
+            )
+          : hasRoom(to),
+      level: levelOf(unit),
+      money: from.money,
+    );
+    return switch (result) {
+      SendRefused(:final reason) => refused(reason),
+      SendAccepted(:final fee, :final moneyLeft) => PlanReady(() {
+        _putSection(from.withWallet(money: moneyLeft));
+        _put(
+          unit.copyWith(
+            owner: SectionOwner(to.id),
+            clearMove: true,
+            clearWork: true,
+            clearObservation: true,
+          ),
+        );
+        return [
+          UnitSent(
+            unitId: unit.id,
+            fromSectionId: from.id,
+            toSectionId: to.id,
+            fee: fee,
+          ),
+        ];
+      }),
+    };
+  }
+
+  /// [from] sends [amount] w€ to [toSectionId], their commanders within
+  /// reach (ECO-08, decision 270).
   OrderPlan transfer(SectionState from, String toSectionId, int amount) {
     final to = _state.sections[toSectionId];
     if (to == null) return refused(HostRule.unknownSection);
@@ -373,6 +464,7 @@ final class SectionOrders {
       senderMoney: from.money,
       sameTeam: to.team == from.team,
       sameGuild: from.guildId != null && from.guildId == to.guildId,
+      withinReach: _sharing.withinReach(commandersApartM(from, to)),
     );
     return switch (result) {
       TransferRefused(:final reason) => refused(reason),

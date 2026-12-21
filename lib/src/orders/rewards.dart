@@ -51,18 +51,30 @@ final class Rewards implements BattleListener {
             (unit) => unit.work?.workId == siteId,
           );
           final at = world.pointOf(world.cellOf(cells.first)!);
-          _award(builder.id, RoleActionXp(FromBuild(xM: at.x, yM: at.y)));
+          _award(
+            builder.id,
+            ActionXp(UnitAction.build, FromBuild(xM: at.x, yM: at.y)),
+          );
           _pay(builder, const ConstructionEarning());
         case Repaired(:final targetId):
           final repairer = before.units.values.firstWhere(
             (unit) =>
                 unit.work?.workId == targetId && unit.work!.structure == null,
           );
-          _award(repairer.id, RoleActionXp(FromTarget(targetId)));
+          _award(
+            repairer.id,
+            ActionXp(UnitAction.repair, FromTarget(targetId)),
+          );
         case UnitHealed(:final unitId, :final targetId):
           final healer = _state.units[unitId]!;
-          _award(unitId, RoleActionXp(FromTarget(targetId)));
+          _award(unitId, ActionXp(UnitAction.heal, FromTarget(targetId)));
           _pay(healer, HealEarning(healer.type));
+        // UNIT-06, decision 269: an observation and a push are special
+        // actions too.
+        case ObservationStarted(:final unitId):
+          _award(unitId, ActionXp(UnitAction.observe, FromTarget(unitId)));
+        case AddedToPush(:final unitId, :final relicId):
+          _award(unitId, ActionXp(UnitAction.push, FromTarget(relicId)));
         case RelicCaptured(:final relicId, :final team):
           // UNIT-07, decision 179: shared by the AP each unit put in.
           final pot = _filledPot(relicId, team, events, before);

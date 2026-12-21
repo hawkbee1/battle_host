@@ -54,18 +54,57 @@ void main() {
     }
 
     /// Adds the section `s-3` of `a-3` to team 1.
-    void joinS3({String? guildId}) => f.battle.change(
-      (state) => state.withSection(
-        SectionState(
-          id: 's-3',
-          accountId: 'a-3',
-          team: 'team-1',
-          money: 0,
-          xp: 0,
-          guildId: guildId,
+    /// A unit [id] of section [sectionId], a copy of [like] standing on
+    /// [cell], or stored without one.
+    void addUnit(
+      String id,
+      String sectionId, {
+      String like = 'soldier-1',
+      CellRef? cell,
+      double xp = 0,
+    }) {
+      final model = f.unit(like);
+      f.battle.change(
+        (state) => state.withUnit(
+          UnitState(
+            id: id,
+            owner: SectionOwner(sectionId),
+            type: model.type,
+            tree: model.tree,
+            xp: UnitXp(earned: xp),
+            location: cell == null ? const Stored() : const Deployed(),
+            pool: model.pool,
+            health: model.health,
+            morale: model.morale,
+            weapon: model.weapon,
+            cell: cell,
+          ),
         ),
-      ),
-    );
+      );
+    }
+
+    /// Section s-3 joins team-1, its commander on [commanderAt]: by default
+    /// one 10 m cell east of commander-1, within the sharing radius
+    /// (decision 270).
+    void joinS3({
+      String? guildId,
+      CellRef? commanderAt = const CellRef(1, 2),
+      double xp = 0,
+    }) {
+      f.battle.change(
+        (state) => state.withSection(
+          SectionState(
+            id: 's-3',
+            accountId: 'a-3',
+            team: 'team-1',
+            money: 0,
+            xp: xp,
+            guildId: guildId,
+          ),
+        ),
+      );
+      addUnit('commander-3', 's-3', like: 'commander-1', cell: commanderAt);
+    }
 
     HandledOrder send(Order order, String section) =>
         f.send(order, section: section, account: 'a-${section[2]}');
@@ -864,6 +903,7 @@ void main() {
           senderMoney: 1000,
           sameTeam: true,
           sameGuild: false,
+          withinReach: true,
         ) as Transferred;
         expect(
           events,
@@ -907,6 +947,162 @@ void main() {
           refusalOf(const TransferMoney(toSectionId: 's-3', amount: 5000)),
           'not_enough_money',
         );
+      });
+
+      test('ECO-08 decision 270 money moves between commanders within 10 m '
+          'only', () {
+        joinS3(commanderAt: const CellRef(2, 2));
+        expect(
+          refusalOf(const TransferMoney(toSectionId: 's-3', amount: 10)),
+          'too_far',
+        );
+        stored('commander-1');
+        place('commander-3', const CellRef(0, 2));
+        expect(
+          refusalOf(const TransferMoney(toSectionId: 's-3', amount: 10)),
+          'too_far',
+        );
+        expect(section('s-1').money, equals(1000));
+      });
+    });
+
+    group('sending units (ECO-23 to ECO-25, decision 270)', () {
+      test('a commander sends a stored unit to a commander within 10 m: it '
+          'stays stored, in the receiver section, for 10 w€ a level', () {
+        joinS3();
+
+        expect(
+          eventsOf(const SendUnit(unitId: 'soldier-4', toSectionId: 's-3')),
+          equals([
+            const UnitSent(
+              unitId: 'soldier-4',
+              fromSectionId: 's-1',
+              toSectionId: 's-3',
+              fee: 10,
+            ),
+          ]),
+        );
+        expect(f.unit('soldier-4').sectionId, equals('s-3'));
+        expect(f.unit('soldier-4').location, isA<Stored>());
+        expect(section('s-1').money, equals(990));
+        expect(section('s-3').money, equals(0));
+      });
+
+      test('an active unit stays where it stands, its move ended; a lvl 2 '
+          'unit costs 20 w€', () {
+        joinS3();
+        f.changeUnit(
+          'soldier-1',
+          (unit) => unit.copyWith(xp: const UnitXp(earned: 500)),
+        );
+        final cell = f.unit('soldier-1').cell;
+
+        eventsOf(const SendUnit(unitId: 'soldier-1', toSectionId: 's-3'));
+
+        expect(f.unit('soldier-1').sectionId, equals('s-3'));
+        expect(f.unit('soldier-1').cell, equals(cell));
+        expect(f.unit('soldier-1').xp.earned, equals(500));
+        expect(section('s-1').money, equals(980));
+      });
+
+      test('a send is refused beyond 10 m, or of a unit that is never sent, '
+          'and costs nothing', () {
+        joinS3(commanderAt: const CellRef(2, 2));
+        expect(
+          refusalOf(const SendUnit(unitId: 'soldier-4', toSectionId: 's-3')),
+          'too_far',
+        );
+        place('commander-3', const CellRef(1, 2));
+        expect(
+          refusalOf(const SendUnit(unitId: 'commander-1', toSectionId: 's-3')),
+          'not_sendable',
+        );
+        expect(
+          refusalOf(const SendUnit(unitId: 'camp-1', toSectionId: 's-3')),
+          'not_sendable',
+        );
+        expect(section('s-1').money, equals(1000));
+      });
+
+      test('a send is refused to another team, to itself, to nobody, of '
+          "another section's unit or of no unit", () {
+        joinS3();
+        expect(
+          refusalOf(const SendUnit(unitId: 'soldier-4', toSectionId: 's-2')),
+          'other_team',
+        );
+        expect(
+          refusalOf(const SendUnit(unitId: 'soldier-4', toSectionId: 's-1')),
+          'to_itself',
+        );
+        expect(
+          refusalOf(const SendUnit(unitId: 'soldier-4', toSectionId: 's-9')),
+          'unknown_section',
+        );
+        expect(
+          refusalOf(const SendUnit(unitId: 'soldier-2', toSectionId: 's-3')),
+          'not_your_unit',
+        );
+        expect(
+          refusalOf(const SendUnit(unitId: 'ghost', toSectionId: 's-3')),
+          'unknown_unit',
+        );
+      });
+
+      test('ECO-25 the receiver needs room: in storage for a stored unit, on '
+          'the field for an active one', () {
+        joinS3();
+        // Level 1: 5 on the field, 10 owned. commander-3 and four more
+        // fill the field; five stored fill the units owned.
+        for (var i = 0; i < 4; i++) {
+          addUnit('field-$i', 's-3', cell: const CellRef(1, 3));
+        }
+        expect(
+          refusalOf(const SendUnit(unitId: 'soldier-1', toSectionId: 's-3')),
+          'no_room',
+        );
+        eventsOf(const SendUnit(unitId: 'soldier-4', toSectionId: 's-3'));
+        for (var i = 0; i < 4; i++) {
+          addUnit('stored-$i', 's-3');
+        }
+        expect(
+          refusalOf(const SendUnit(unitId: 'soldier-5', toSectionId: 's-3')),
+          'no_room',
+        );
+      });
+
+      test('ECO-25 not enough money for the fee is refused', () {
+        joinS3();
+        rebuild('s-1', money: 9);
+
+        expect(
+          refusalOf(const SendUnit(unitId: 'soldier-4', toSectionId: 's-3')),
+          'not_enough_money',
+        );
+      });
+
+      test('UNIT-47 the receiver needs the buy level, whatever the level the '
+          'unit reached', () {
+        f = OrdersFixture(definitions: planDataWithBuyLevels({'soldier': 2}));
+        joinS3();
+        f.changeUnit(
+          'soldier-4',
+          (unit) => unit.copyWith(xp: const UnitXp(earned: 1000000)),
+        );
+        expect(
+          refusalOf(const SendUnit(unitId: 'soldier-4', toSectionId: 's-3')),
+          'level_too_low',
+        );
+
+        // A level 2 section receives it: a level 60 soldier bought at 2.
+        f = OrdersFixture(definitions: planDataWithBuyLevels({'soldier': 2}));
+        joinS3(xp: 500);
+        f.changeUnit(
+          'soldier-4',
+          (unit) => unit.copyWith(xp: const UnitXp(earned: 1000000)),
+        );
+        eventsOf(const SendUnit(unitId: 'soldier-4', toSectionId: 's-3'));
+        expect(f.unit('soldier-4').sectionId, equals('s-3'));
       });
     });
 
@@ -1230,7 +1426,7 @@ void main() {
         'heals earn money',
         () {
           final roleXp = xpRules.split(
-            planData.units.progression.xpSources.roleAction,
+            planData.units.progression.xpSources.action(UnitAction.build),
           );
           eventsOf(
             const Build(

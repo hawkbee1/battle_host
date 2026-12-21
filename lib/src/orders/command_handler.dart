@@ -205,6 +205,11 @@ final class CommandHandler {
         toSectionId,
         amount,
       ),
+      SendUnit(:final unitId, :final toSectionId) => sections.sendUnit(
+        context.section!,
+        unitId,
+        toSectionId,
+      ),
       OfferExchange(:final ownerSectionId, :final released, :final wanted) =>
         sections.offer(
           context.section!,

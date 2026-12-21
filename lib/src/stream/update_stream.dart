@@ -451,7 +451,8 @@ final class UpdateStream {
       UnitPurchased(:final sectionId) ||
       WeaponPurchased(:final sectionId) ||
       SectionJoined(:final sectionId) => mine(sectionId),
-      MoneyTransferred(:final fromSectionId, :final toSectionId) =>
+      MoneyTransferred(:final fromSectionId, :final toSectionId) ||
+      UnitSent(:final fromSectionId, :final toSectionId) =>
         fromSectionId == sectionId || toSectionId == sectionId
             ? _Visibility.shown
             : _Visibility.hidden,

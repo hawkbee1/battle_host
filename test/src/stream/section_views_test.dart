@@ -39,6 +39,20 @@ void main() {
       expect(enemy.team, 'team-1');
     });
 
+    test("UNIT-48 a unit's level goes to its team, from its earned XP, and "
+        'to no enemy; the HQ has none', () {
+      final views = SectionViews(f.battle);
+      final unit = f.battle.state.units['soldier-1']!.copyWith(
+        xp: const UnitXp(earned: 1500),
+      );
+      final hq = f.battle.state.units[hqId('team-1')]!;
+
+      expect(views.unit(unit, 's-1').level, 3);
+      expect(views.unit(unit, 's-3').level, 3);
+      expect(views.unit(unit, 's-2').level, isNull);
+      expect(views.unit(hq, 's-1').level, isNull);
+    });
+
     test('COMBAT-02 the AP view of a unit carries the rate of its recovery '
         'delay, per hour', () {
       final views = SectionViews(f.battle);
@@ -101,6 +115,16 @@ void main() {
         expect(
           roster.units.singleWhere((u) => u.unitType == 'engineer').weapons,
           ['rifle', 'explosive'],
+        );
+      });
+
+      test('decision 270 tells how commanders share', () {
+        final sharing = SectionViews(f.battle).roster().sharing!;
+
+        expect(sharing.radiusM, planData.economy.sharing.radiusM);
+        expect(
+          sharing.unitFeePerLevel,
+          planData.economy.sharing.unitFeePerLevel,
         );
       });
 
