@@ -134,8 +134,8 @@ final class SectionOrders {
   }
 
   /// Whether [section] may receive a unit of [type], bought or defecting to
-  /// it: the type's level is not above the section's (UNIT-47,
-  /// decision 268).
+  /// it: the type's buy level is not above the section's level, whatever
+  /// level the unit has reached (UNIT-47, decision 268).
   bool mayReceive(SectionState section, UnitType type) =>
       _levels.mayReceive(type, level: _levels.levelFor(section.xp));
 

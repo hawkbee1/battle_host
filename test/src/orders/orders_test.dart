@@ -1174,14 +1174,15 @@ void main() {
         expect(finalBlow(1, room: false), ImpactResult.prisoner);
       });
 
-      test('UNIT-47 takes it prisoner instead when its level is above the '
-          "section's", () {
-        // Level 60, the highest, with room: a soldier of level 61 is above.
+      test('UNIT-47 takes it prisoner instead when its buy level is above the '
+          "section's level", () {
+        // Level 60, the highest, with room: a soldier bought at level 61 is
+        // above.
         expect(
           finalBlow(
             1,
             room: true,
-            definitions: planDataWithLevels({'soldier': 61}),
+            definitions: planDataWithBuyLevels({'soldier': 61}),
           ),
           ImpactResult.prisoner,
         );

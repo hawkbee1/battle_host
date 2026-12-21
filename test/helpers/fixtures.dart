@@ -15,14 +15,14 @@ const valleySource = '../battle_map/test/fixtures/valley';
 /// The shared definitions of the plan.
 final GameData planData = readPlan(planPath);
 
-/// The plan's definitions with the unit types of [levels] at another level
-/// (UNIT-47): the plan has every unit at level 1.
-GameData planDataWithLevels(Map<String, int> levels) {
+/// The plan's definitions with the unit types of [levels] bought at another
+/// level (UNIT-47): the plan has every unit type bought at level 1.
+GameData planDataWithBuyLevels(Map<String, int> levels) {
   String read(String path) => File('$planPath/$path').readAsStringSync();
   var units = read('data/units.yaml');
   for (final MapEntry(key: type, value: level) in levels.entries) {
     units = units.replaceFirstMapped(
-      RegExp('(\n  $type:[^\n]*\n(?:    [^\n]*\n)*?    level: )\\d+'),
+      RegExp('(\n  $type:[^\n]*\n(?:    [^\n]*\n)*?    buy_level: )\\d+'),
       (match) => '${match[1]}$level',
     );
   }

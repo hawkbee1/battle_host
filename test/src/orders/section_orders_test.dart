@@ -688,10 +688,11 @@ void main() {
         expect(refusalOf(const BuyUnit(unitType: 'dragon')), 'unknown_type');
       });
 
-      test("UNIT-47 decision 268 a unit whose level is above the section's "
-          'is not bought', () {
-        f = OrdersFixture(definitions: planDataWithLevels({'soldier': 2}));
-        // Level 1 with room for one more: the soldier's level 2 is too high.
+      test('UNIT-47 decision 268 a unit whose buy level is above the '
+          "section's level is not bought", () {
+        f = OrdersFixture(definitions: planDataWithBuyLevels({'soldier': 2}));
+        // Level 1 with room for one more: the soldier, bought at level 2, is
+        // above it.
         rebuild('s-1', xp: 0);
         expect(refusalOf(const BuyUnit(unitType: 'soldier')), 'level_too_low');
         expect(section('s-1').money, equals(1000));
