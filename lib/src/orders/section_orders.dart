@@ -133,6 +133,12 @@ final class SectionOrders {
     );
   }
 
+  /// Whether [section] may receive a unit of [type], bought or defecting to
+  /// it: the type's level is not above the section's (UNIT-47,
+  /// decision 268).
+  bool mayReceive(SectionState section, UnitType type) =>
+      _levels.mayReceive(type, level: _levels.levelFor(section.xp));
+
   /// Whether [section] has room on the field for one more unit under its
   /// cap: a stored unit deploys only then (UNIT-39, decision 252).
   bool hasRoomOnField(SectionState section) => _levels.hasRoomOnField(
@@ -285,6 +291,7 @@ final class SectionOrders {
       type: type,
       money: section.money,
       hasRoom: hasRoom(section),
+      levelReached: mayReceive(section, type),
       locked: _storage.isLocked(lockedUntil: section.lockedUntil, now: _now),
       arrivalBlocked: _storage.blocks(_nearestEnemyM(section)),
       commanderOnField: commanderOnField(section),

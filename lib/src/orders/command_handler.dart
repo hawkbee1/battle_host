@@ -1205,15 +1205,17 @@ final class CommandHandler {
     if (!health.isZero) {
       _put(target.copyWith(health: health));
     } else {
+      final captor = _state.sections[shooter.requiredSectionId]!;
       final outcome = _zeroHp.resolve(
         attacker: shooter.type,
         target: target.type,
         targetIsEnemy: !friendly,
         moraleValue: target.morale,
         ap: target.pool.apAt(_now),
-        attackerSectionHasRoom: sections.hasRoom(
-          _state.sections[shooter.requiredSectionId]!,
-        ),
+        // A defector joins the captor's section (COMBAT-38, UNIT-47).
+        attackerSectionReceives:
+            sections.hasRoom(captor) &&
+            sections.mayReceive(captor, target.type),
         random: battle.random,
       );
       switch (outcome) {

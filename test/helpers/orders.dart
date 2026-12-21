@@ -102,13 +102,15 @@ void deploy(Battle battle) => battle.change((state) {
 final class OrdersFixture {
   /// A fixture whose senders may send [rateLimit] orders, with the random
   /// of [seed]; the server runs `s-2` when [serverManaged]. The battle plays
-  /// with [settings], else with the plan's, on [map], else on the valley.
+  /// with [settings], else with the plan's, on [map], else on the valley,
+  /// with [definitions], else the plan's.
   new({
     RateLimit? rateLimit,
     this.seed = 11,
     this.serverManaged = false,
     BattleSettings? settings,
     BuiltMapFiles? map,
+    GameData? definitions,
   }) {
     host = SimulationHost(
       clock: clock,
@@ -116,7 +118,7 @@ final class OrdersFixture {
         source: MemoryMapSource({'valley': map ?? valley}),
         terrain: planData.terrain,
       ),
-      definitions: planData,
+      definitions: definitions ?? planData,
       reporter: RecordingErrorReporter(),
       wal: wal,
       rateLimit: rateLimit ?? RateLimit(perSecond: 1000, burst: 1000),

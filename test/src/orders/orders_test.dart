@@ -1093,11 +1093,15 @@ void main() {
     group('COMBAT-38 the final blow of a commander', () {
       /// The result of commander-1's final blow on soldier-2, a beaten
       /// soldier at 1 HP, in a battle of [seed], when its section has
-      /// [room] for one more unit (UNIT-39). The commander aims from his
-      /// eyes, the top of his hit volume (decisions 248 and 259), at the
-      /// middle of the soldier's.
-      ImpactResult finalBlow(int seed, {required bool room}) {
-        f = OrdersFixture(seed: seed)
+      /// [room] for one more unit (UNIT-39), with [definitions], else the
+      /// plan's. The commander aims from his eyes, the top of his hit volume
+      /// (decisions 248 and 259), at the middle of the soldier's.
+      ImpactResult finalBlow(
+        int seed, {
+        required bool room,
+        GameData? definitions,
+      }) {
+        f = OrdersFixture(seed: seed, definitions: definitions)
           ..changeUnit(
             'soldier-2',
             (unit) => unit.copyWith(
@@ -1168,6 +1172,20 @@ void main() {
 
       test('UNIT-39 takes it prisoner instead when the section is full', () {
         expect(finalBlow(1, room: false), ImpactResult.prisoner);
+      });
+
+      test('UNIT-47 takes it prisoner instead when its level is above the '
+          "section's", () {
+        // Level 60, the highest, with room: a soldier of level 61 is above.
+        expect(
+          finalBlow(
+            1,
+            room: true,
+            definitions: planDataWithLevels({'soldier': 61}),
+          ),
+          ImpactResult.prisoner,
+        );
+        expect(f.unit('soldier-2').sectionId, equals('s-2'));
       });
 
       test('UNIT-05 ECO-18 decision 223 a prisoner or a defection earns the '
