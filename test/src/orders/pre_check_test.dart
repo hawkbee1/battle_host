@@ -55,7 +55,13 @@ void main() {
       ('COMBAT-06 accepts the shot once the AP have recovered', shotAp, false),
     ]) {
       test(name, () {
-        final f = _holding(ap);
+        // Within the rifle's 30 m and the soldier's sight (decisions 266,
+        // 267).
+        final f = _holding(ap)
+          ..changeUnit(
+            'soldier-2',
+            (unit) => unit.copyWith(cell: const CellRef(1, 1)),
+          );
         final views = SectionViews(f.battle);
         final check = _check.fire(
           shooter: views.unit(f.unit('soldier-1'), 's-1'),

@@ -443,9 +443,11 @@ void main() {
 
       setUp(() {
         f = FogFixture()
+          // soldier-1 and soldier-2 see each other at 20 m, through their
+          // camouflage; soldier-3 sees team-2's HQ, 30 m away.
           ..place('soldier-1', const CellRef(20, 15))
-          ..place('soldier-2', const CellRef(25, 15))
-          ..place('soldier-3', const CellRef(70, 15))
+          ..place('soldier-2', const CellRef(22, 15))
+          ..place('soldier-3', const CellRef(76, 19))
           ..place('soldier-4', const CellRef(78, 2));
         stream = UpdateStream(f.battle);
         holders = {
@@ -687,7 +689,7 @@ void main() {
         f.battle.change(
           (state) => state.withUnit(
             state.units['soldier-2']!.copyWith(
-              cell: const CellRef(24, 15),
+              cell: const CellRef(21, 15),
               movingUntil: arrives,
               movingFrom: from,
               movingSince: since,

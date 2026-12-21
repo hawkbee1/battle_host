@@ -117,6 +117,19 @@ void main() {
         );
       }
     });
+
+    test('P-02 puts a unit whose cell is taken on the nearest free one', () {
+      final (:host, clock: _, snapshots: _) = hostOf();
+      // No gap: both teams' first rows want the same cells.
+      const settings = LoadSettings(units: 32, gapM: 0);
+      final state = started(host, settings).state;
+
+      final cells = [
+        for (final unit in state.units.values)
+          if (unit.sectionId != null) unit.cell!,
+      ];
+      expect(cells.toSet(), hasLength(32));
+    });
   });
 
   group('BattleLoad', () {
@@ -128,7 +141,28 @@ void main() {
         duration: Duration(hours: 2),
         seed: 3,
       );
-      started(host, settings);
+      // A rifle's 10 rounds cost 50 AP at 5 AP a shot, more than a pool
+      // holds (decision 266): each weapon starts with one round, so its
+      // first shot empties it and the script reloads.
+      started(host, settings).change((state) {
+        var next = state;
+        for (final unit in state.units.values) {
+          if (unit.weapon.weapon case final weapon?) {
+            next = next.withUnit(
+              unit.copyWith(
+                weapon: WeaponState(
+                  weapon: weapon,
+                  rounds: 1,
+                  loaded: true,
+                  busyUntil: Duration.zero,
+                  nextShotAt: Duration.zero,
+                ),
+              ),
+            );
+          }
+        }
+        return next;
+      });
 
       final report = await BattleLoad(
         host: host,

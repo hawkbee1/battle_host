@@ -150,17 +150,11 @@ void main() {
       f.wait(const Duration(hours: 3));
       final fired = shots(f.entries);
 
-      // 8 shots in 18 checks; commander-2 sees only the jeep past the
-      // building.
+      // 2 shots in 18 checks: only soldier-2, 20 m from the jeep, has it
+      // in its rifle's 30 m (decision 266).
       Duration h(double hours) => Duration(minutes: (hours * 60).round());
       expect(fired, [
-        (h(1), 'soldier-2', 'jeep-1'),
-        (h(1), 'soldier-3', 'jeep-1'),
-        (h(1.5), 'commander-2', 'jeep-1'),
-        (h(2), 'commander-2', 'jeep-1'),
-        (h(2), 'soldier-2', 'jeep-1'),
-        (h(2), 'soldier-3', 'jeep-1'),
-        (h(3), 'commander-2', 'jeep-1'),
+        (h(2.5), 'soldier-2', 'jeep-1'),
         (h(3), 'soldier-2', 'jeep-1'),
       ]);
       for (final entry in f.entries.where(
@@ -271,7 +265,7 @@ void main() {
     test('every server order is logged with the origin server, and a replay '
         'gives the same battle', () {
       sendTwo(
-        Move(unitId: 'soldier-3', to: centreOf(f.battle, const CellRef(7, 1))),
+        Move(unitId: 'soldier-3', to: centreOf(f.battle, const CellRef(5, 1))),
       );
       f.wait(const Duration(hours: 2));
 

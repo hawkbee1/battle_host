@@ -64,30 +64,73 @@ void main() {
       test('MAP-31 COMBAT-11 a unit out of range is not seen', () {
         f
           ..place('soldier-1', const CellRef(20, 15))
-          ..place('soldier-2', const CellRef(34, 15));
+          ..place('soldier-2', const CellRef(22, 15));
         expect(f.units('s-1'), contains('soldier-2'));
         expect(f.units('s-2'), contains('soldier-1'));
 
-        f.place('soldier-2', const CellRef(36, 15));
+        f.place('soldier-2', const CellRef(24, 15));
         expect(f.units('s-1'), isNot(contains('soldier-2')));
       });
 
+      group('MAP-51 decision 267 camouflage', () {
+        test('an enemy soldier is seen at 20 m and not at 22 m, nor fired '
+            'at', () {
+          f
+            ..place('soldier-1', const CellRef(20, 15))
+            ..place('soldier-2', const CellRef(22, 15));
+          expect(f.units('s-1'), contains('soldier-2'));
+
+          // 22.4 m: within the soldier's 30 m and its rifle's, but past the
+          // 20 m its sight keeps toward 10 m of camouflage.
+          f.place('soldier-2', const CellRef(22, 16));
+          expect(f.units('s-1'), isNot(contains('soldier-2')));
+          expect(
+            f
+                .send(const Fire(unitId: 'soldier-1', targetId: 'soldier-2'))
+                .refusal
+                ?.code,
+            equals('target_not_seen'),
+          );
+        });
+
+        test('a friend is never hidden: an ally is seen at 30 m', () {
+          f
+            ..place('soldier-1', const CellRef(20, 15))
+            ..place('soldier-3', const CellRef(23, 15))
+            ..place('soldier-2', const CellRef(20, 18));
+          expect(f.units('s-1'), contains('soldier-3'));
+          expect(f.units('s-3'), contains('soldier-1'));
+          expect(f.units('s-1'), isNot(contains('soldier-2')));
+        });
+
+        test('a unit with no camouflage is seen at 30 m', () {
+          f
+            ..place('soldier-2', const CellRef(20, 15))
+            ..place('truck-1', const CellRef(23, 15));
+          expect(f.units('s-2'), contains('truck-1'));
+
+          f.place('truck-1', const CellRef(24, 15));
+          expect(f.units('s-2'), isNot(contains('truck-1')));
+        });
+      });
+
       test('MAP-31 decision 59 a unit in fog is not seen', () {
+        // The scout sees a soldier 140 m away in clear weather, 50 m in fog.
         f
-          ..place('soldier-1', const CellRef(20, 15))
-          ..place('soldier-2', const CellRef(28, 15));
+          ..place('scout-1', const CellRef(20, 15))
+          ..place('soldier-2', const CellRef(26, 15));
         expect(f.units('s-1'), contains('soldier-2'));
 
         f.weather('fog');
         expect(f.units('s-1'), isNot(contains('soldier-2')));
 
-        f.place('soldier-2', const CellRef(26, 15));
+        f.place('soldier-2', const CellRef(25, 15));
         expect(f.units('s-1'), contains('soldier-2'));
       });
 
       test('MAP-27 a unit behind a forest is not seen', () {
         f
-          ..place('soldier-1', const CellRef(10, 5))
+          ..place('scout-1', const CellRef(10, 5))
           ..place('soldier-2', const CellRef(22, 5));
         expect(f.units('s-1'), isNot(contains('soldier-2')));
 
@@ -98,8 +141,8 @@ void main() {
 
       test('MAP-26 a unit behind a hill is not seen, nor fired at', () {
         f
-          ..place('soldier-1', const CellRef(45, 15))
-          ..place('soldier-2', const CellRef(55, 15));
+          ..place('soldier-1', const CellRef(49, 15))
+          ..place('soldier-2', const CellRef(51, 15));
         expect(f.units('s-1'), isNot(contains('soldier-2')));
         expect(
           f
@@ -111,20 +154,20 @@ void main() {
 
         // As far, beside the ridge.
         f
-          ..place('soldier-1', const CellRef(45, 5))
-          ..place('soldier-2', const CellRef(55, 5));
+          ..place('soldier-1', const CellRef(49, 5))
+          ..place('soldier-2', const CellRef(51, 5));
         expect(f.units('s-1'), contains('soldier-2'));
       });
 
       test('MAP-33 standing higher, a unit sees farther', () {
         f
           ..place('soldier-1', const CellRef(51, 15))
-          ..place('soldier-2', const CellRef(69, 15));
+          ..place('soldier-2', const CellRef(56, 15));
         expect(f.units('s-1'), isNot(contains('soldier-2')));
 
         f
           ..place('soldier-1', const CellRef(50, 15))
-          ..place('soldier-2', const CellRef(68, 15));
+          ..place('soldier-2', const CellRef(55, 15));
         expect(f.units('s-1'), contains('soldier-2'));
       });
 
@@ -132,7 +175,7 @@ void main() {
         f
           ..weather('fog')
           ..place('scout-1', const CellRef(20, 15))
-          ..place('soldier-2', const CellRef(33, 15));
+          ..place('soldier-2', const CellRef(26, 15));
         expect(f.units('s-1'), isNot(contains('soldier-2')));
 
         expect(f.send(const Observe(unitId: 'scout-1')).refusal, isNull);
@@ -146,8 +189,9 @@ void main() {
         f
           ..place('soldier-1', const CellRef(45, 5))
           ..place('scout-1', const CellRef(45, 3))
-          ..place('soldier-2', const CellRef(70, 3));
-        // The scout sees it, the soldier is too far: the section knows it.
+          ..place('soldier-2', const CellRef(47, 7));
+        // The scout sees it; the soldier, in rifle range, does not: the
+        // section knows it.
         expect(f.units('s-1'), contains('soldier-2'));
         expect(
           f
@@ -162,7 +206,7 @@ void main() {
     group('radios', () {
       setUp(() {
         f
-          ..place('soldier-2', const CellRef(20, 15))
+          ..place('soldier-2', const CellRef(30, 15))
           ..place('scout-1', const CellRef(40, 15))
           ..place('soldier-3', const CellRef(40, 5));
       });
@@ -194,11 +238,11 @@ void main() {
           'the section units sees it', () {
         f
           ..place('radio-1', const CellRef(40, 10))
-          ..place('soldier-1', const CellRef(20, 18));
+          ..place('soldier-1', const CellRef(30, 18));
         // The scout sees soldier-1, but reports enemies only.
         expect(f.units('s-3'), isNot(contains('soldier-1')));
 
-        f.place('soldier-3', const CellRef(30, 18));
+        f.place('soldier-3', const CellRef(32, 18));
         expect(f.units('s-3'), contains('soldier-1'));
         expect(f.units('s-1'), contains('soldier-3'));
       });
@@ -270,7 +314,7 @@ void main() {
       });
 
       test('HQ-18 a destroyed HQ is seen by nobody', () {
-        f.place('soldier-1', const CellRef(70, 19));
+        f.place('soldier-1', const CellRef(77, 19));
         expect(f.units('s-1'), contains('hq-team-2'));
 
         f.battle.change((state) => state.withoutUnit('hq-team-2'));
@@ -285,21 +329,22 @@ void main() {
         test('decision 264 every section of the team sees within the '
             "HQ's vision range, with no manager", () {
           expect(f.battle.state.teams['team-1']!.managerAccountId, isNull);
-          f.place('soldier-2', const CellRef(3, 19));
+          // The HQ sees 30 m: 20 m toward a soldier's camouflage.
+          f.place('soldier-2', const CellRef(2, 19));
 
           expect(f.units('s-1'), contains('soldier-2'));
           expect(f.units('s-3'), contains('soldier-2'));
           expect(f.units('s-1'), contains('hq-team-1'));
 
-          f.place('soldier-2', const CellRef(4, 19));
+          f.place('soldier-2', const CellRef(3, 19));
           expect(f.units('s-1'), isNot(contains('soldier-2')));
           expect(f.units('s-3'), isNot(contains('soldier-2')));
         });
 
         test('decision 237 the enemy team gets nothing of it', () {
           f
-            ..place('soldier-3', const CellRef(77, 19))
-            ..place('soldier-2', const CellRef(3, 19));
+            ..place('soldier-3', const CellRef(78, 19))
+            ..place('soldier-2', const CellRef(2, 19));
 
           // Team-2's HQ sees soldier-3; team-1's does not lend its sight.
           expect(f.units('s-2'), contains('soldier-3'));
@@ -308,7 +353,7 @@ void main() {
         });
 
         test('HQ-51 a transfer changes nothing of what the team sees', () {
-          f.place('soldier-2', const CellRef(3, 19));
+          f.place('soldier-2', const CellRef(2, 19));
           f.battle.change(
             (state) =>
                 state.withTeam(state.teams['team-1']!.withManager('a-3')),
@@ -323,7 +368,7 @@ void main() {
           f.place('soldier-2', const CellRef(30, 19));
           expect(f.units('s-3'), isNot(contains('soldier-2')));
 
-          moveHq(const CellRef(28, 19));
+          moveHq(const CellRef(29, 19));
           expect(f.units('s-3'), contains('soldier-2'));
           expect(kept(f.battle), equals(fresh(f.battle)));
         });
@@ -335,7 +380,7 @@ void main() {
         });
 
         test('HQ-18 a destroyed HQ sees nothing', () {
-          f.place('soldier-2', const CellRef(3, 19));
+          f.place('soldier-2', const CellRef(2, 19));
           expect(f.units('s-1'), contains('soldier-2'));
 
           f.battle.change((state) => state.withoutUnit('hq-team-1'));
@@ -353,7 +398,7 @@ void main() {
       setUp(() {
         f
           ..place('soldier-1', const CellRef(20, 15))
-          ..place('soldier-2', const CellRef(25, 15));
+          ..place('soldier-2', const CellRef(22, 15));
       });
 
       test('HQ-29 a stored unit leaves every set but its own section', () {
@@ -436,8 +481,8 @@ void main() {
 
       test('MAP-28 an object destroyed opens the lines across it', () {
         f
-          ..place('soldier-1', const CellRef(55, 5))
-          ..place('soldier-2', const CellRef(65, 5));
+          ..place('soldier-1', const CellRef(59, 5))
+          ..place('soldier-2', const CellRef(61, 5));
         expect(f.units('s-1'), isNot(contains('soldier-2')));
 
         final worlds = f.battle.orders.worlds;

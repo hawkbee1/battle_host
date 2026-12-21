@@ -138,9 +138,11 @@ final class ScriptedHost {
 /// snapshots.
 final List<void Function(ScriptedHost)> script = [
   (s) => s.send(Move(unitId: 'soldier-1', to: s.at(const CellRef(1, 1)))),
-  (s) => s.send(const Fire(unitId: 'commander-1', targetId: 'soldier-2')),
+  // The helicopter's machine gun: soldier-2 is 30 m away, out of the
+  // commander's rifle range and sight (decisions 266, 267).
+  (s) => s.send(const Fire(unitId: 'helicopter-1', targetId: 'soldier-2')),
   // Q-CBT-41: the second shot waits for the weapon's rate of fire.
-  (s) => s.send(const Fire(unitId: 'commander-1', targetId: 'soldier-2')),
+  (s) => s.send(const Fire(unitId: 'helicopter-1', targetId: 'soldier-2')),
   (s) => s.send(
     FireAtPosition(unitId: 'mortar-1', target: s.at(const CellRef(6, 2))),
   ),
@@ -182,7 +184,7 @@ final List<void Function(ScriptedHost)> script = [
   (s) => s.send(Move(unitId: 'engineer-1', to: s.at(const CellRef(2, 2)))),
   (s) => s.send(const Repair(unitId: 'engineer-1', targetId: 'jeep-1')),
   (s) => s.send(const SwapWeapon(unitId: 'soldier-1', weapon: 'machine_gun')),
-  (s) => s.send(const Fire(unitId: 'commander-1', targetId: 'soldier-2')),
+  (s) => s.send(const Fire(unitId: 'helicopter-1', targetId: 'soldier-2')),
   (s) => s.wait(const Duration(hours: 3)),
   (s) => s.sendTwo(const BuyUnit(unitType: 'soldier')),
   (s) => s.sendTwo(

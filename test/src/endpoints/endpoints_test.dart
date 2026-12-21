@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:battle_host/battle_host.dart';
+import 'package:battle_pathfinding/battle_pathfinding.dart';
 import 'package:battle_protocol/battle_protocol.dart';
 import 'package:battle_rules/battle_rules.dart';
 import 'package:battle_stats/battle_stats.dart';
@@ -357,10 +358,13 @@ void main() {
           (state) => state.copyWith(weapon: WeaponState.ready(machineGun)),
         );
       }
+      // Within the shooters' sight through its camouflage (decision 267).
       f.changeUnit(
         'soldier-2',
-        (unit) =>
-            unit.copyWith(health: const Health(current: 100000, max: 100000)),
+        (unit) => unit.copyWith(
+          health: const Health(current: 100000, max: 100000),
+          cell: const CellRef(1, 1),
+        ),
       );
       final (one, socketOne) = await connect(frameOf(_jwt('jwt-1')));
       const s1 = Sender(accountId: 'a-1', sectionId: 's-1');

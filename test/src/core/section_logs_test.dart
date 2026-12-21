@@ -102,10 +102,12 @@ void main() {
         'the shooter, and the log survives a restart', () async {
       final f = FogFixture();
       final places = {
-        // Soldier-4 sees 150 m, the mortar 120 m: at 140 m, soldier-4 sees
-        // it and is not seen.
-        'mortar-1': const CellRef(30, 15),
-        'soldier-4': const CellRef(44, 15),
+        // Soldier-4 stands on the ridge, 20 m above the mortar, 20 m away:
+        // its height bonus lets it see the mortar through its camouflage;
+        // the mortar, lower, sees no farther than 20 m less the height
+        // (MAP-33, MAP-51).
+        'mortar-1': const CellRef(52, 16),
+        'soldier-4': const CellRef(50, 15),
       };
       f.battle.change((state) {
         var next = state;

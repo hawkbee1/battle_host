@@ -39,6 +39,7 @@ typedef _Key = ({
   double visionRange,
   double bonus,
   double heightM,
+  double camouflageM,
 });
 
 /// One unit as the fog last saw it: its key, how far it may see at most,
@@ -65,7 +66,8 @@ final class _Watch {
 /// decisions 263 to 265).
 /// A unit sees another with the vision rules of M4.5 and its effective
 /// stats: range, weather, forest, height, observe (MAP-26 to MAP-35,
-/// UNIT-34).
+/// UNIT-34), and an enemy's camouflage (MAP-51, decision 267): a unit is
+/// never hidden from its own team.
 ///
 /// The cost stays low: the units on the field are kept in a grid of cells,
 /// so a unit is only checked against those within its greatest reach, and
@@ -269,6 +271,7 @@ final class FogOfWar {
     visionRange: unit.type.stats.visionRange,
     bonus: unit.observation?.bonusAt(time) ?? 0,
     heightM: unit.type.hitBox.height,
+    camouflageM: unit.type.camouflageM,
   );
 
   /// Whether [key] is of a unit its team owns.
@@ -313,6 +316,9 @@ final class FogOfWar {
       to,
       flying: target.key.flying,
       heightM: target.key.heightM,
+      camouflageM: observer.key.team == target.key.team
+          ? 0
+          : target.key.camouflageM,
     )) {
       observer.sees.add(targetId);
       target.seenBy.add(observerId);
@@ -325,11 +331,13 @@ final class FogOfWar {
     CellRef to, {
     required bool flying,
     required double heightM,
+    required double camouflageM,
   }) {
     _lines++;
     return vision.sees(
       visionRange: observer.visionRange,
       observeBonusM: observer.bonus,
+      targetCamouflageM: camouflageM,
       weather: _state!.weather,
       line: world.sightLine(
         observer.cell!,

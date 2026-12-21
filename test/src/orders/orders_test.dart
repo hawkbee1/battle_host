@@ -17,6 +17,10 @@ void main() {
   void place(String id, CellRef cell) =>
       f.changeUnit(id, (unit) => unit.copyWith(cell: cell));
 
+  /// Brings soldier-2 within 15 m of soldier-1 and commander-1: in rifle
+  /// range and in their sight, through its camouflage (decisions 266, 267).
+  void closeIn() => place('soldier-2', const CellRef(1, 1));
+
   void hurt(String id, double hp) => f.changeUnit(
     id,
     (unit) => unit.copyWith(
@@ -43,6 +47,7 @@ void main() {
     test('Q-CBT-41 a shot waiting for its weapon is carried out when its '
         'wait ends', () {
       const fire = Fire(unitId: 'soldier-1', targetId: 'soldier-2');
+      closeIn();
       eventsOf(fire);
       final nextShotAt = f.unit('soldier-1').weapon.nextShotAt;
       final ap = f.unit('soldier-1').pool.apAt(f.battle.time);
@@ -61,6 +66,7 @@ void main() {
     test('a shot waiting for its weapon whose target died before the wait '
         'ends is refused when it ends', () {
       const fire = Fire(unitId: 'soldier-1', targetId: 'soldier-2');
+      closeIn();
       f
         ..send(fire)
         ..send(fire);
@@ -590,6 +596,7 @@ void main() {
       "AI-02 an offline player's unit stays passive and can be attacked",
       () {
         expect(f.battle.state.teams['team-2']!.managerAccountId, isNull);
+        closeIn();
         eventsOf(const Fire(unitId: 'commander-1', targetId: 'soldier-2'));
 
         f.wait(const Duration(hours: 3));
@@ -703,6 +710,7 @@ void main() {
 
   group('shots', () {
     test('COMBAT-11 a unit fires at a target it sees', () {
+      closeIn();
       final events = eventsOf(
         const Fire(unitId: 'commander-1', targetId: 'soldier-2'),
       );
@@ -711,12 +719,13 @@ void main() {
       expect(attack.attackerId, equals('commander-1'));
       expect(attack.weapon, equals('rifle'));
       expect(f.unit('commander-1').weapon.rounds, equals(9));
-      expect(f.unit('commander-1').pool.apAt(f.battle.time), equals(28));
+      expect(f.unit('commander-1').pool.apAt(f.battle.time), equals(25));
     });
 
     test('COMBAT-11 a unit does not fire at what it does not see', () {
+      // 22.4 m: in rifle range, past the 20 m a soldier sees of another.
       place('soldier-1', const CellRef(7, 2));
-      place('soldier-2', const CellRef(9, 2));
+      place('soldier-2', const CellRef(9, 3));
 
       expect(
         refusalOf(const Fire(unitId: 'soldier-1', targetId: 'soldier-2')),
@@ -983,8 +992,9 @@ void main() {
       final own = f.unit(hqId('team-1'));
       expect(own.health.current, lessThan(own.health.max));
 
+      // 22.4 m: in rifle range, past the 20 m a soldier sees of another.
       place('soldier-1', const CellRef(7, 2));
-      place('soldier-2', const CellRef(9, 2));
+      place('soldier-2', const CellRef(9, 3));
       f.wait(const Duration(seconds: 2));
       final events = eventsOf(
         FireAimed(
@@ -1205,6 +1215,9 @@ void main() {
     });
 
     test('COMBAT-11 a unit fires at an HQ and at a moving unit', () {
+      // 20 m from the HQ's middle: in rifle range and in sight.
+      final hqCell = f.unit(hqId('team-2')).cell!;
+      place('commander-1', CellRef(hqCell.x - 2, hqCell.y));
       final hq = eventsOf(Fire(unitId: 'commander-1', targetId: hqId('team-2')))
           .single;
       expect(hq, isA<Attacked>());
@@ -1224,6 +1237,7 @@ void main() {
         )
         ..wait(const Duration(seconds: 2));
       expect(f.unit('soldier-2').movingUntil, greaterThan(f.battle.time));
+      place('commander-1', const CellRef(6, 1));
       expect(
         eventsOf(const Fire(unitId: 'commander-1', targetId: 'soldier-2')),
         hasLength(1),

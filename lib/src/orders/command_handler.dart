@@ -992,7 +992,8 @@ final class CommandHandler {
 
   /// The aim of [unit] at [targetId], or why it cannot fire at it: no
   /// weapon, no such target, a friend (decision 247), a flying target its
-  /// weapon cannot reach, out of range or not seen (COMBAT-11 to COMBAT-13).
+  /// weapon cannot reach, out of range or not seen, through its camouflage
+  /// (COMBAT-11 to COMBAT-13, MAP-51).
   (_Aim?, Enum?) _aim(UnitState unit, String targetId) {
     final weapon = unit.weapon.weapon;
     if (weapon == null) return (null, WeaponRefusal.noWeapon);
@@ -1023,6 +1024,9 @@ final class CommandHandler {
       line: line,
       time: _now,
       observation: unit.observation,
+      // A fire order aims at enemies only: the target hides behind its
+      // camouflage (MAP-51, decision 267).
+      targetCamouflageM: _state.units[targetId]!.type.camouflageM,
     )) {
       return (null, HostRule.targetNotSeen);
     }

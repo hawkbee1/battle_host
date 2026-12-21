@@ -27,7 +27,7 @@ final class LoadSettings {
     this.units = 1000,
     this.sectionSize = 16,
     this.machineGuns = 2,
-    this.gapM = 100,
+    this.gapM = 20,
     this.burstShare = 0.4,
     this.serverManagedShare = 0,
     this.seed = 1,
@@ -43,7 +43,9 @@ final class LoadSettings {
   /// The soldiers of a section that carry a machine gun.
   final int machineGuns;
 
-  /// The distance between the two lines, in metres.
+  /// The distance between the two lines, in metres: by default 20, what a
+  /// soldier sees of an enemy soldier through its camouflage, within the
+  /// rifle's range (decisions 266, 267).
   final double gapM;
 
   /// The share of units that open fire together at the start.
