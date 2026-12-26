@@ -5,9 +5,19 @@ import 'package:battle_host/src/core/shared_map.dart';
 import 'package:battle_host/src/core/timer_queue.dart';
 import 'package:battle_host/src/orders/command_handler.dart';
 import 'package:battle_host/src/stream/pending_alerts.dart';
+import 'package:battle_map/battle_map.dart'
+    show StartArea, StartGround, startAreas;
+import 'package:battle_pathfinding/battle_pathfinding.dart'
+    show CellRef, groundSurface;
 import 'package:battle_protocol/battle_protocol.dart';
 import 'package:battle_rules/battle_rules.dart';
 import 'package:battle_stats/battle_stats.dart' show SectionsLearned;
+
+/// Mixed into a battle's seed for the random its HQ places are drawn with
+/// (decision 271): the draw is seeded like every roll of the battle (stack
+/// decision 7) but leaves the battle's own random where it starts, so the
+/// draws an HQ takes do not shift its later rolls.
+const _hqDrawSalt = 0x48510000;
 
 /// Something a battle must do at a set time.
 sealed class BattleTimer {
@@ -186,8 +196,9 @@ final class Battle {
   /// {@macro battle}
   ///
   /// Starts the battle of [setup] on [map]: each team's HQ, the unit type
-  /// with one per team, deployed at the map's starting point for that many
-  /// teams (HQ-01, decision 265), the relics at theirs (RELIC-02),
+  /// with one per team, deployed at a place drawn in its team's starting
+  /// area (HQ-01, decisions 265, 271), the relics at their starting points
+  /// (RELIC-02),
   /// every unit in storage with full AP and HP and base morale (UNIT-31,
   /// decision 212), playing its evolved type (UNIT-18).
   ///
@@ -207,6 +218,19 @@ final class Battle {
           'teams',
           'the map ${map.id} has no starting points for that many teams',
         ));
+    final places = _hqPlaces(
+      areas: startAreas(
+        width: map.host.navigation.width,
+        depth: map.host.navigation.depth,
+        starts: starts,
+        settings: settings.hqStart,
+      ),
+      starts: starts,
+      ground: map.startGround(definitions),
+      relics: map.host.relicStarts,
+      tries: settings.hqStart.tries,
+      random: XorshiftRandom(setup.seed ^ _hqDrawSalt),
+    );
     final war = WarRules(battle: settings, morale: definitions.combat.morale);
     final evolution = Evolution(definitions.units.trees);
     final units = <String, UnitState>{};
@@ -230,7 +254,7 @@ final class Battle {
         health: start.health,
         morale: start.morale,
         weapon: WeaponState.forNewUnit(hq, definitions.combat),
-        cell: starts[index],
+        cell: places[index],
       );
       for (final section in team.sections) {
         _unique(sections, section.id, 'section');
@@ -339,6 +363,42 @@ final class Battle {
     SectionsLearned? learned,
   }) : alerts = alerts ?? PendingAlerts(),
        learned = learned ?? SectionsLearned();
+
+  /// Each team's HQ place, drawn in its area with [random] until it is one
+  /// an HQ may start at on [ground] (Q-HQ-23): its starting point in
+  /// [starts] after [tries] draws that are not. Relics on an island are
+  /// not pushed there, so only those on the ground count.
+  static List<CellRef> _hqPlaces({
+    required List<StartArea> areas,
+    required List<CellRef> starts,
+    required StartGround ground,
+    required List<CellRef> relics,
+    required int tries,
+    required SeededRandom random,
+  }) {
+    final pushed = [
+      for (final relic in relics)
+        if (relic.surface == groundSurface) relic,
+    ];
+    return [
+      for (final (index, area) in areas.indexed)
+        _firstFit(area, ground, pushed, tries, random) ?? starts[index],
+    ];
+  }
+
+  static CellRef? _firstFit(
+    StartArea area,
+    StartGround ground,
+    List<CellRef> relics,
+    int tries,
+    SeededRandom random,
+  ) {
+    for (var draw = 0; draw < tries; draw++) {
+      final cell = area.draw(random);
+      if (ground.hqFits(cell, relics)) return cell;
+    }
+    return null;
+  }
 
   static void _unique(Map<String, Object> seen, String id, String what) {
     if (seen.containsKey(id)) {

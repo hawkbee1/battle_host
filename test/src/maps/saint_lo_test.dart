@@ -44,10 +44,9 @@ void main() {
         definitions: planData,
       );
 
-      expect(
-        battle.state.teams.keys.map((team) => battle.state.hqOf(team)!.cell),
-        map.host.hqStarts[5],
-      );
+      // Decision 271: above 4 teams, each HQ is drawn in a circle around
+      // its starting point (hq_start_test.dart).
+      expect(battle.state.teams, hasLength(5));
       expect(
         battle.state.relics.values.map((relic) => relic.cell),
         map.host.relicStarts,

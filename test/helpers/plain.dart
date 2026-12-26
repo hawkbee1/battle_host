@@ -123,10 +123,14 @@ BattleSetup plainSetup() => BattleSetup(
 );
 
 /// The units of [plainSetup] on the field at first, far apart; the
-/// others stay in storage until a test places them.
+/// others stay in storage until a test places them. The HQs are put on
+/// [plain]'s starting points rather than where the start draws them
+/// (decision 271).
 const plainPlaces = {
   'commander-1': CellRef(0, 0),
   'commander-2': CellRef(79, 0),
+  'hq-team-1': CellRef(0, 19),
+  'hq-team-2': CellRef(79, 19),
 };
 
 /// A host running the battle of [plainSetup] on [plain], the units of

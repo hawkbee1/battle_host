@@ -68,6 +68,8 @@ final class SharedMap {
 
   final _searches = <(double, String), GroundSearch>{};
 
+  StartGround? _startGround;
+
   /// The map's objects, constructions and links on each of their cells.
   late final Map<CellRef, List<MapObject>> objectsByCell = () {
     final byCell = <CellRef, List<MapObject>>{};
@@ -82,6 +84,15 @@ final class SharedMap {
   /// The path rules: the flying altitude limit is the map's highest point
   /// plus `flying_max_above_highest_terrain_m` (decision 142).
   PathRules get rules => grid.rules;
+
+  /// The map's ground as HQ starting places see it (decision 271), made
+  /// on its first use with the terrain and push rules of [definitions]:
+  /// the parts a pushed relic crosses are labelled once per map.
+  StartGround startGround(GameData definitions) => _startGround ??= StartGround(
+    map: host.navigation,
+    terrain: definitions.terrain,
+    push: definitions.combat.push,
+  );
 
   /// The search of [mover]'s movement profile, made once on the shared
   /// grid.
