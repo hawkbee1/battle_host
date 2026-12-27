@@ -37,8 +37,9 @@ final class _Sent {
 /// late or again, gets its whole view first, the delta layer included
 /// (MAP-08), then its updates.
 ///
-/// What a section receives names only the units it sees before or after
-/// the change, its own units, and what every section knows (MAP-49). Per
+/// What a section receives names only the units and relics it sees before
+/// or after the change (RELIC-30), its own units, and what every section
+/// knows (MAP-49). Per
 /// event type, see [_visibility]; for shots, COMBAT-57 and COMBAT-58:
 /// the unseen leaves no clue (decision 237). A moving unit's position is
 /// the one the host holds, its destination from the start of its move
@@ -161,10 +162,12 @@ final class UpdateStream {
       final before = _seen[id];
       _seen[id] = sight;
       if (_heard.isEmpty) continue;
-      bool knows(String unit) =>
-          sight.units.contains(unit) ||
-          (before?.units.contains(unit) ?? false) ||
-          !_isUnit(unit);
+      bool knows(String id) =>
+          sight.units.contains(id) ||
+          (before?.units.contains(id) ?? false) ||
+          sight.relics.contains(id) ||
+          (before?.relics.contains(id) ?? false) ||
+          !_isUnit(id) && !_isRelic(id);
       for (final (at, entry) in _heard.indexed) {
         final position = _positions[at];
         if (position == null) continue;
@@ -207,7 +210,12 @@ final class UpdateStream {
     final state = battle.state;
     final sectionId = sent.sectionId;
     final sight = _fog.of(sectionId);
-    final known = {...sent.units, ...sight.units};
+    final known = {
+      ...sent.units,
+      ...sight.units,
+      ...sent.relics.keys,
+      ...sight.relics,
+    };
     final appeared = <UnitView>[];
     final moved = <UnitPosition>[];
     final ownUnits = <UnitView>[];
@@ -245,11 +253,16 @@ final class UpdateStream {
     }
     final (events, bursts, fired, unseenHits) = _events(sectionId, known);
     final section = views.section(sectionId);
+    // RELIC-30: the relics in sight that came or changed, and those gone.
     final relics = <RelicView>[
-      for (final relic in state.relics.values)
-        if (views.relic(relic, sectionId) case final view
-            when view != sent.relics[relic.id])
+      for (final id in sight.relics)
+        if (views.relic(state.relics[id]!, sectionId) case final view
+            when view != sent.relics[id])
           view,
+    ];
+    final relicsGone = [
+      for (final id in sent.relics.keys)
+        if (!sight.relics.contains(id)) id,
     ];
     final update = TickUpdate(
       at: battle.time,
@@ -264,7 +277,9 @@ final class UpdateStream {
       ownUnits: ownUnits,
       section: section == sent.section ? null : section,
       relics: relics,
+      relicsGone: relicsGone,
     );
+    relicsGone.forEach(sent.relics.remove);
     sent
       ..units = {...sight.units}
       ..section = section
@@ -285,7 +300,8 @@ final class UpdateStream {
     Set<String> known,
   ) {
     final team = battle.state.sections[sectionId]!.team;
-    bool knows(String id) => known.contains(id) || !_isUnit(id);
+    bool knows(String id) =>
+        known.contains(id) || !_isUnit(id) && !_isRelic(id);
     final events = <BattleEvent>[];
     final shots = <String, List<Attacked>>{};
     final unknown = <String, List<Attacked>>{};
@@ -379,6 +395,10 @@ final class UpdateStream {
     return hit.values.toList();
   }
 
+  /// Whether [id] names a relic of the battle, now or at the last flush.
+  bool _isRelic(String id) =>
+      battle.state.relics.containsKey(id) || _before.relics.containsKey(id);
+
   /// Whether [id] names a unit of the battle, now or at the last flush;
   /// other targets are objects of the world.
   bool _isUnit(String id) =>
@@ -395,10 +415,11 @@ final class UpdateStream {
   };
 
   /// Who sees [event], per event type: its own section only (orders, the
-  /// unit's actions, purchases, storage), every section (relics, the
-  /// countdown, eliminations, the world's delta layer: MAP-49), the
-  /// sections that know every unit it names (moves, crushes, heals,
-  /// repairs, weapons picked up), the sections that see where a weapon
+  /// unit's actions, purchases, storage), every section (the countdown,
+  /// eliminations, the world's delta layer: MAP-49), the sections that know
+  /// every unit or relic it names (moves, crushes, heals, repairs, weapons
+  /// picked up), a relic's captures and losses also to the teams they
+  /// concern (RELIC-30, Q-REL-22), the sections that see where a weapon
   /// fell, or a shot, cut down to what the section sees (COMBAT-57).
   _Visibility _visibility(
     BattleEvent event,
@@ -464,13 +485,24 @@ final class UpdateStream {
       OfferRefused(:final offerId) => offer(offerId),
       ManagerChanged(team: final managed) =>
         managed == team ? _Visibility.shown : _Visibility.hidden,
+      // Q-REL-22 (assumed): a relic's events show where it is seen, and to
+      // the teams they concern.
+      RelicCaptured(:final relicId, team: final taker, :final previousOwner) =>
+        knows(relicId) || team == taker || team == previousOwner
+            ? _Visibility.shown
+            : _Visibility.hidden,
+      CaptureLost(:final relicId, team: final capturing) =>
+        knows(relicId) || team == capturing
+            ? _Visibility.shown
+            : _Visibility.hidden,
+      RelicLost(:final relicId, :final previousOwner) =>
+        knows(relicId) || team == previousOwner
+            ? _Visibility.shown
+            : _Visibility.hidden,
       StructureBuilt() ||
       ObjectDamaged() ||
       ObjectDestroyed() ||
       CraterDug() ||
-      CaptureLost() ||
-      RelicCaptured() ||
-      RelicLost() ||
       VictoryHoldStarted() ||
       VictoryHoldReset() ||
       Eliminated() ||

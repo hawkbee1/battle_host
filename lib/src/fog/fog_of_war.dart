@@ -8,8 +8,8 @@ import 'package:battle_rules/battle_rules.dart';
 
 /// {@template section_sight}
 /// What one section knows of the battle at a time (MAP-29, MAP-49,
-/// decisions 21 and 232): derived from the battle's state, never logged
-/// nor kept in a snapshot.
+/// RELIC-30, decisions 21, 232 and 274): derived from the battle's state,
+/// never logged nor kept in a snapshot.
 /// {@endtemplate}
 final class SectionSight {
   /// {@macro section_sight}
@@ -22,8 +22,10 @@ final class SectionSight {
   /// are seen by nobody but their own section (HQ-29).
   final Set<String> units;
 
-  /// The relics, position and owner: every section knows them (MAP-49), as
-  /// it knows every team's victory countdown and the whole delta layer.
+  /// The relics out of its fog of war (RELIC-30, Q-REL-22, assumed): those
+  /// on ground that one of its units on the field or its team's units (the
+  /// HQ) sees, or a scout of its team reporting through a radio. Its
+  /// allies' units do not show it a relic.
   final Set<String> relics;
 }
 
@@ -102,6 +104,7 @@ final class FogOfWar {
   final _members = <UnitOwner, Set<String>>{};
   var _reporters = <String, Set<String>>{};
   final _sights = <String, SectionSight>{};
+  var _relicCells = <String, CellRef>{};
 
   BattleState? _state;
   Duration? _changesAt;
@@ -163,19 +166,23 @@ final class FogOfWar {
   /// artillery may aim. It does when it would see a soldier standing there:
   /// the line ends `vision.ground_target_height_m` above the ground
   /// (decision 246).
-  bool seesGround(UnitState observer, CellRef cell) => vision.unitSees(
-    unit: observer.type,
-    weather: battle.state.weather,
-    line: world.sightLine(
-      observer.cell!,
-      cell,
-      fromFlying: observer.flying,
-      fromHeightM: observer.type.hitBox.height,
-      toHeightM: vision.terrain.vision.groundTargetHeightM,
-    ),
-    time: battle.time,
-    observation: observer.observation,
-  );
+  bool seesGround(UnitState observer, CellRef cell) =>
+      _seesGroundFrom(observer, observer.cell!, cell);
+
+  bool _seesGroundFrom(UnitState observer, CellRef from, CellRef cell) =>
+      vision.unitSees(
+        unit: observer.type,
+        weather: battle.state.weather,
+        line: world.sightLine(
+          from,
+          cell,
+          fromFlying: observer.flying,
+          fromHeightM: observer.type.hitBox.height,
+          toHeightM: vision.terrain.vision.groundTargetHeightM,
+        ),
+        time: battle.time,
+        observation: observer.observation,
+      );
 
   /// Brings the visible sets to the battle's state and time: once per tick
   /// (stack decision 1), and before they are read.
@@ -202,6 +209,17 @@ final class FogOfWar {
       }
     }
     _reporters = reporters;
+
+    // RELIC-30: a relic that moved, came or left changes what every section
+    // sees of the relics.
+    final relicCells = {
+      for (final relic in state.relics.values) relic.id: relic.cell,
+    };
+    if (relicCells.length != _relicCells.length ||
+        relicCells.entries.any((e) => _relicCells[e.key] != e.value)) {
+      stale.addAll(state.sections.keys);
+    }
+    _relicCells = relicCells;
 
     final dirty = <String>{};
     final keys = <String, _Key>{
@@ -243,7 +261,11 @@ final class FogOfWar {
     }
     if (!all && touched.isNotEmpty) {
       for (final id in _near(touched, _reachMax)) {
-        if (dirty.add(id)) _drop(id, stale);
+        if (dirty.add(id)) {
+          _drop(id, stale);
+          // It may see a relic's ground anew, or no more (RELIC-30).
+          _seen(id, stale);
+        }
       }
     }
 
@@ -454,7 +476,8 @@ final class FogOfWar {
     for (final id in own) {
       units.addAll(_watches[id]!.sees);
     }
-    for (final id in _reporters[team]!) {
+    final reporters = _reporters[team]!;
+    for (final id in reporters) {
       final watch = _watches[id]!;
       for (final target in watch.sees) {
         if (_watches[target]!.key.team != team) {
@@ -462,9 +485,24 @@ final class FogOfWar {
         }
       }
     }
+    final observers = {...own, ...reporters};
     return SectionSight(
       units: Set.unmodifiable(units),
-      relics: Set.unmodifiable(_state!.relics.keys),
+      relics: Set.unmodifiable({
+        for (final relic in _state!.relics.values)
+          if (observers.any((id) => _seesRelic(id, relic.cell))) relic.id,
+      }),
     );
+  }
+
+  /// Whether the unit [id] on the field sees the ground of the relic on
+  /// [cell] (RELIC-30, Q-REL-22: the line of decision 246).
+  bool _seesRelic(String id, CellRef cell) {
+    final watch = _watches[id]!;
+    final from = watch.key.cell;
+    if (from == null || world.distanceM(from, cell) > watch.reach) {
+      return false;
+    }
+    return _seesGroundFrom(_state!.units[id]!, from, cell);
   }
 }

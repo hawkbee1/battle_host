@@ -65,6 +65,7 @@ final class ViewHolder implements SectionSubscriber {
         for (final relic in message.relics) {
           relics[relic.relicId] = relic;
         }
+        message.relicsGone.forEach(relics.remove);
       case Roster():
         roster = message;
       case ManagerNotice(:final accountId):

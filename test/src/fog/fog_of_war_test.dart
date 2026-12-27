@@ -286,16 +286,8 @@ void main() {
     });
 
     group('what every section knows', () {
-      test('MAP-49 decision 232 the relics, its own HQ, and an enemy HQ only '
-          'while seen or reported', () {
-        expect(
-          f.fog.of('s-1').relics,
-          equals({for (var i = 1; i <= 5; i++) 'relic-$i'}),
-        );
-        expect(
-          f.fog.of('s-2').relics,
-          equals({for (var i = 1; i <= 5; i++) 'relic-$i'}),
-        );
+      test('MAP-49 decision 232 its own HQ, and an enemy HQ only while seen '
+          'or reported', () {
         expect(f.units('s-1'), contains('hq-team-1'));
         expect(f.units('s-3'), contains('hq-team-1'));
         expect(f.units('s-1'), isNot(contains('hq-team-2')));
@@ -311,6 +303,75 @@ void main() {
         f.place('hq-team-2', const CellRef(40, 0));
         expect(f.units('s-1'), isNot(contains('hq-team-2')));
         expect(f.units('s-3'), isNot(contains('hq-team-2')));
+      });
+
+      group('RELIC-30 decision 274 Q-REL-22 the relics out of its fog', () {
+        Set<String> relics(String section) => f.fog.of(section).relics;
+
+        /// Moves the relic [id] to [cell].
+        void moveRelic(String id, CellRef cell) => f.battle.change(
+          (state) => state.withRelic(state.relics[id]!.copyWith(cell: cell)),
+        );
+
+        test('no section sees a relic its units are far from', () {
+          for (final section in ['s-1', 's-2', 's-3']) {
+            expect(relics(section), isEmpty, reason: section);
+          }
+        });
+
+        test('a unit that sees the ground a relic stands on shows it to its '
+            'section, not to an ally, and no more once it walks away', () {
+          f.place('soldier-1', const CellRef(40, 2));
+          expect(relics('s-1'), contains('relic-1'));
+          expect(relics('s-3'), isEmpty);
+          expect(relics('s-2'), isEmpty);
+
+          f.place('soldier-1', const CellRef(20, 15));
+          expect(relics('s-1'), isEmpty);
+        });
+
+        test("its team's HQ shows a relic to every section of the team", () {
+          f.place('hq-team-1', const CellRef(46, 3));
+          expect(relics('s-1'), contains('relic-4'));
+          expect(relics('s-3'), contains('relic-4'));
+          expect(relics('s-2'), isEmpty);
+        });
+
+        test('a scout reporting through a radio shows a relic to every '
+            'section of its team', () {
+          f.place('scout-1', const CellRef(48, 8));
+          expect(relics('s-1'), contains('relic-5'));
+          expect(relics('s-3'), isEmpty);
+
+          f.place('radio-1', const CellRef(48, 19));
+          expect(relics('s-3'), contains('relic-5'));
+          expect(kept(f.battle), equals(fresh(f.battle)));
+        });
+
+        test('a relic that moves into sight, or out of it, is shown or '
+            'hidden', () {
+          moveRelic('relic-3', const CellRef(1, 17));
+          expect(relics('s-1'), {'relic-3'});
+          expect(relics('s-3'), {'relic-3'});
+
+          moveRelic('relic-3', const CellRef(44, 0));
+          expect(relics('s-1'), isEmpty);
+          f.battle.change((state) => state.withoutRelic('relic-1'));
+          expect(relics('s-1'), isEmpty);
+          expect(kept(f.battle), equals(fresh(f.battle)));
+        });
+
+        test('MAP-28 an object destroyed opens the line to a relic behind '
+            'it', () {
+          f.place('soldier-1', const CellRef(59, 5));
+          moveRelic('relic-2', const CellRef(61, 5));
+          expect(relics('s-1'), isEmpty);
+
+          final worlds = f.battle.orders.worlds;
+          worlds.hit(worlds.objectsOn(const CellRef(60, 5)).single, 1000000000);
+          expect(relics('s-1'), {'relic-2'});
+          expect(kept(f.battle), equals(fresh(f.battle)));
+        });
       });
 
       test('HQ-18 a destroyed HQ is seen by nobody', () {
@@ -566,6 +627,7 @@ void main() {
 /// The units of [sight], sorted, to compare.
 List<List<String>> _sorted(SectionSight sight) => [
   sight.units.toList()..sort(),
+  sight.relics.toList()..sort(),
 ];
 
 extension on FogFixture {

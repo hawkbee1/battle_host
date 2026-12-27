@@ -108,7 +108,7 @@ final class SectionViews {
     max: pool.max,
   );
 
-  /// [relic] as [sectionId] knows it: what every section knows (MAP-49),
+  /// [relic] as [sectionId] sees it (RELIC-30): where it is, its owner,
   /// and the capture under way by its own team (Q-REL-17, assumed).
   RelicView relic(RelicState relic, String sectionId) {
     final team = _state.sections[sectionId]!.team;
@@ -238,7 +238,10 @@ final class SectionViews {
       for (final id in sight.units)
         if (_state.units[id] case final known?) unit(known, sectionId),
     ],
-    relics: [for (final state in _state.relics.values) relic(state, sectionId)],
+    relics: [
+      for (final id in sight.relics)
+        if (_state.relics[id] case final known?) relic(known, sectionId),
+    ],
     hold: hold,
     world: world,
   );

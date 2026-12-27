@@ -23,7 +23,8 @@ Set<String> _strings(Object? json) => switch (json) {
 
 /// Checks, at every message, that it names no unit outside what the
 /// section sees before and after it, its own units, and what every
-/// section knows (MAP-29, MAP-49).
+/// section knows (MAP-29, MAP-49), and shows no relic it does not see
+/// (RELIC-30).
 final class _Checker implements SectionSubscriber {
   new(this.battle, this.sectionId);
 
@@ -55,6 +56,15 @@ final class _Checker implements SectionSubscriber {
     if (message is TickUpdate) {
       updates++;
       unseenHits += message.unseenHits.length;
+    }
+    final relics = switch (message) {
+      SectionView(:final relics) || TickUpdate(:final relics) => relics,
+      _ => const <RelicView>[],
+    };
+    for (final relic in relics) {
+      if (!sight.relics.contains(relic.relicId)) {
+        problems.add('$sectionId at ${battle.time}: ${relic.relicId} unseen');
+      }
     }
     _units = {...sight.units};
   }
@@ -248,6 +258,28 @@ void main() {
         },
       );
 
+      test('RELIC-30 a relic comes, whole, into the view of a section whose '
+          'unit sees it, and goes out by ID when none does', () {
+        final holder = ViewHolder();
+        f.host.subscribe('f-1', 's-2', holder);
+        expect(holder.received.whereType<SectionView>().single.relics, isEmpty);
+
+        f
+          ..place('soldier-2', const CellRef(40, 2))
+          ..wait(const Duration(seconds: 1));
+        final came = holder.received.whereType<TickUpdate>().last;
+        expect(came.relics.map((r) => r.relicId), contains('relic-1'));
+        expect(holder.relics['relic-1']!.position, isNotNull);
+
+        f
+          ..place('soldier-2', const CellRef(40, 15))
+          ..wait(const Duration(seconds: 1));
+        final gone = holder.received.whereType<TickUpdate>().last;
+        expect(gone.relicsGone, contains('relic-1'));
+        expect(gone.relics, isEmpty);
+        expect(holder.relics, isEmpty);
+      });
+
       test('RELIC-05 Q-REL-17 the capture pot shows to the capturing team '
           'only, while it fills', () {
         final capturing = ViewHolder();
@@ -272,7 +304,8 @@ void main() {
           capturing.relics['relic-1']!.capture,
           CaptureView(ap: settings.contributionAp, potAp: settings.potAp),
         );
-        expect(other.relics['relic-1']!.capture, isNull);
+        // RELIC-30: s-1 does not see the relic at all.
+        expect(other.relics, isNot(contains('relic-1')));
 
         for (var i = 1; i < settings.potAp / settings.contributionAp; i++) {
           f.send(
@@ -286,7 +319,7 @@ void main() {
         // relic; a full pot never shows.
         expect(capturing.relics['relic-1']!.owner, 'team-2');
         expect(capturing.relics['relic-1']!.capture, isNull);
-        expect(other.relics['relic-1']!.capture, isNull);
+        expect(other.relics, isNot(contains('relic-1')));
       });
     });
 
@@ -485,12 +518,9 @@ void main() {
           if (value.contains(event)) key,
       };
 
-      test('MAP-49 relics, the countdown, eliminations and the world go to '
-          'every section', () {
+      test('MAP-49 the countdown, eliminations and the world go to every '
+          'section', () {
         for (final event in [
-          const RelicCaptured(relicId: 'relic-1', team: 'team-2'),
-          const RelicLost(relicId: 'relic-2'),
-          const CaptureLost(relicId: 'relic-1', team: 'team-2'),
           const VictoryHoldStarted(team: 'team-1', winsAt: Duration(days: 1)),
           const VictoryHoldReset(team: 'team-1'),
           const Eliminated(team: 'team-2', loss: HqLoss.destroyed),
@@ -508,6 +538,66 @@ void main() {
         ]) {
           expect(sectionsOf(event), {'s-1', 's-2', 's-3'}, reason: '$event');
         }
+      });
+
+      test('RELIC-30 Q-REL-22 a relic event goes to the sections that see the '
+          'relic, and its captures and losses to the teams they concern', () {
+        // No section sees a relic yet.
+        expect(
+          sectionsOf(const RelicCaptured(relicId: 'relic-1', team: 'team-2')),
+          {'s-2'},
+        );
+        expect(
+          sectionsOf(
+            const RelicCaptured(
+              relicId: 'relic-1',
+              team: 'team-2',
+              previousOwner: 'team-1',
+            ),
+          ),
+          {'s-1', 's-2', 's-3'},
+        );
+        expect(
+          sectionsOf(const CaptureLost(relicId: 'relic-1', team: 'team-2')),
+          {'s-2'},
+        );
+        expect(
+          sectionsOf(
+            const RelicLost(relicId: 'relic-2', previousOwner: 'team-1'),
+          ),
+          {'s-1', 's-3'},
+        );
+        expect(sectionsOf(const RelicLost(relicId: 'relic-2')), isEmpty);
+        expect(
+          sectionsOf(
+            const MoveStarted(moverId: 'relic-1', arrivesAt: Duration.zero),
+          ),
+          isEmpty,
+        );
+
+        // s-3's soldier comes 10 m from relic-1; s-1 still sees no relic.
+        f.place('soldier-3', const CellRef(40, 1));
+        expect(
+          sectionsOf(const RelicCaptured(relicId: 'relic-1', team: 'team-2')),
+          {'s-2', 's-3'},
+        );
+        expect(
+          sectionsOf(const CaptureLost(relicId: 'relic-1', team: 'team-2')),
+          {'s-2', 's-3'},
+        );
+        expect(sectionsOf(const RelicLost(relicId: 'relic-1')), {'s-3'});
+        expect(
+          sectionsOf(
+            const MoveStarted(moverId: 'relic-1', arrivesAt: Duration.zero),
+          ),
+          {'s-3'},
+        );
+        expect(
+          sectionsOf(
+            const Crushed(byId: 'relic-1', unitId: 'soldier-3', unitType: 'x'),
+          ),
+          {'s-3'},
+        );
       });
 
       test('a unit action, a purchase, storage and orders go to its own '
@@ -662,7 +752,6 @@ void main() {
           const UnitHealed(unitId: 'soldier-1', targetId: 'soldier-2', hp: 9),
           const Repaired(targetId: 'soldier-2', hp: 9),
           const WeaponPickedUp(unitId: 'soldier-2', droppedId: 'w-1'),
-          const Crushed(byId: 'relic-1', unitId: 'soldier-1', unitType: 'x'),
         ]) {
           expect(sectionsOf(event), {'s-1', 's-2'}, reason: '$event');
         }
@@ -880,7 +969,8 @@ void main() {
                 shot('soldier-4', 'soldier-3'),
                 // s-1 sees the shooter, not its target.
                 shot('soldier-2', 'soldier-3', hit: false),
-                const RelicLost(relicId: 'relic-2'),
+                // RELIC-30: s-2 is told of its relic lost; no one sees it.
+                const RelicLost(relicId: 'relic-2', previousOwner: 'team-2'),
               ],
             ),
             position: 7,
@@ -902,9 +992,9 @@ void main() {
         );
         expect(learned.of('s-1', 7, 1), isNull);
         expect(learned.of('s-1', 7, 2), const Learned(impacts: []));
-        for (final section in ['s-1', 's-2', 's-3']) {
-          expect(learned.of(section, 7, 3), Learned.whole);
-        }
+        expect(learned.of('s-2', 7, 3), Learned.whole);
+        expect(learned.of('s-1', 7, 3), isNull);
+        expect(learned.of('s-3', 7, 3), isNull);
         // 0: the start entry; the entry heard with no position is not
         // recorded.
         expect(learned.positions, [0, 7]);
