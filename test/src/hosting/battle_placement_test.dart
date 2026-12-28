@@ -126,6 +126,36 @@ final class _LosingRows implements Rows {
   Future<void> delete(String table, String id) => inner.delete(table, id);
 }
 
+/// Rows that remember which writes came as updates of some columns.
+final class _UpdateRecordingRows implements Rows {
+  new(this.inner);
+
+  final MemoryRows inner;
+
+  /// The table, the row and the columns of each update, in order.
+  final updates = <(String, String, RowData)>[];
+
+  @override
+  Future<void> update(String table, String id, RowData data) {
+    updates.add((table, id, data));
+    return inner.update(table, id, data);
+  }
+
+  @override
+  Future<void> put(String table, String id, RowData data) =>
+      inner.put(table, id, data);
+
+  @override
+  Future<RowData?> get(String table, String id) => inner.get(table, id);
+
+  @override
+  Future<List<Row>> find(String table, Map<String, Object> equal) =>
+      inner.find(table, equal);
+
+  @override
+  Future<void> delete(String table, String id) => inner.delete(table, id);
+}
+
 SimulationHost hostOn({
   MemorySnapshotStore? snapshots,
   MemoryLogSink? logs,
@@ -437,6 +467,38 @@ void main() {
         'weapon': 'machine_gun',
       });
       expect(result.sections['s-2']!.units.single.weapon, isNull);
+    });
+
+    test('SOC-17 updates only the status, the winner and the result of an '
+        'ended battle: Appwrite starts end_battle on an update, not on the '
+        'upsert of a whole row', () async {
+      final rows = _UpdateRecordingRows(await warRows());
+      final host = hostOn();
+      final placement = placementOf(rows, host);
+      await placement.sync();
+      host['b-1']!.change(
+        (state) => state.withVictory(
+          VictoryState(
+            relicOwners: state.victory!.relicOwners,
+            teams: state.victory!.teams,
+            winner: const BattleWon(team: 'team-2', kind: VictoryKind.lastHq),
+          ),
+        ),
+      );
+      // Written by somebody else while the battle ran.
+      await rows.inner.update(_battles, 'b-1', {'stats_done': true});
+
+      expect(await placement.report(), ['b-1']);
+
+      final (table, id, columns) = rows.updates.single;
+      expect((table, id), (_battles, 'b-1'));
+      expect(columns.keys, unorderedEquals(['status', 'winner', 'result']));
+      final row = await battleRow(rows);
+      expect(
+        (row.status, row.winner, row.statsDone),
+        (BattleStatus.ended, 'team-2', true),
+      );
+      expect(row.result!.winner, 'team-2');
     });
 
     test("decision 249 writes an ended battle's whole log before its "
