@@ -12,6 +12,18 @@ import '../../helpers/fixtures.dart';
 import '../../helpers/orders.dart' show snapshotOf;
 
 const String _battles = AppwriteIds.battlesTableId;
+const String _results = AppwriteIds.battleResultsTableId;
+
+/// Puts the row of [section], and what it [kept] in the table no client
+/// reads.
+Future<void> putSection(Rows rows, SectionRow section, KeptSection kept) async {
+  await rows.put(AppwriteIds.sectionsTableId, section.id, section.toData());
+  await rows.put(
+    AppwriteIds.sectionKeptTableId,
+    section.id,
+    KeptRow(kept: kept).toData(),
+  );
+}
 
 /// A war `w-1` with a running battle `b-1` on the valley: `s-1` (team-1,
 /// chief of `g-1`, a commander with a tree and a machine gun, spare
@@ -28,44 +40,33 @@ Future<MemoryRows> warRows({
     'w-1',
     const WarRow(id: 'w-1', minStartingMoney: 500).toData(),
   );
-  await rows.put(
-    AppwriteIds.sectionsTableId,
-    's-1',
-    SectionRow(
-      id: 's-1',
-      warId: 'w-1',
-      accountId: 'a-1',
-      guildId: 'g-1',
-      kept: KeptSection(
-        money: 700,
-        xp: 40,
-        weapons: const ['anti_tank'],
-        units: [
-          KeptUnit(
-            id: 'c-1',
-            type: 'commander',
-            xpEarned: 12,
-            xpUnspent: 3,
-            tree: tree,
-            weapon: 'machine_gun',
-          ),
-        ],
-      ),
-    ).toData(),
+  await putSection(
+    rows,
+    const SectionRow(id: 's-1', warId: 'w-1', accountId: 'a-1', guildId: 'g-1'),
+    KeptSection(
+      money: 700,
+      xp: 40,
+      weapons: const ['anti_tank'],
+      units: [
+        KeptUnit(
+          id: 'c-1',
+          type: 'commander',
+          xpEarned: 12,
+          xpUnspent: 3,
+          tree: tree,
+          weapon: 'machine_gun',
+        ),
+      ],
+    ),
   );
-  await rows.put(
-    AppwriteIds.sectionsTableId,
-    's-2',
-    const SectionRow(
-      id: 's-2',
-      warId: 'w-1',
-      accountId: 'a-2',
-      kept: KeptSection(
-        money: 100,
-        xp: 0,
-        units: [KeptUnit(id: 'c-2', type: 'commander')],
-      ),
-    ).toData(),
+  await putSection(
+    rows,
+    const SectionRow(id: 's-2', warId: 'w-1', accountId: 'a-2'),
+    const KeptSection(
+      money: 100,
+      xp: 0,
+      units: [KeptUnit(id: 'c-2', type: 'commander')],
+    ),
   );
   await rows.put(
     AppwriteIds.guildsTableId,
@@ -79,7 +80,6 @@ Future<MemoryRows> warRows({
       id: 'b-1',
       warId: 'w-1',
       mapId: mapId,
-      seed: 3,
       settings: settings,
       status: BattleStatus.running,
       host: host,
@@ -88,6 +88,11 @@ Future<MemoryRows> warRows({
         'team-2': ['s-2'],
       },
     ).toData(),
+  );
+  await rows.put(
+    AppwriteIds.battleSeedsTableId,
+    'b-1',
+    const SeedRow(seed: 3).toData(),
   );
   return rows;
 }
@@ -122,24 +127,28 @@ final class _LosingRows implements Rows {
   Future<void> delete(String table, String id) => inner.delete(table, id);
 }
 
-/// Rows that remember which writes came as updates of some columns.
-final class _UpdateRecordingRows implements Rows {
+/// Rows that remember their writes in order: whole rows put, or updates of
+/// some columns.
+final class _RecordingRows implements Rows {
   new(this.inner);
 
   final MemoryRows inner;
 
-  /// The table, the row and the columns of each update, in order.
-  final updates = <(String, String, RowData)>[];
+  /// `put` or `update`, the table, the row and the columns of each write,
+  /// in order.
+  final writes = <(String, String, String, RowData)>[];
 
   @override
   Future<void> update(String table, String id, RowData data) {
-    updates.add((table, id, data));
+    writes.add(('update', table, id, data));
     return inner.update(table, id, data);
   }
 
   @override
-  Future<void> put(String table, String id, RowData data) =>
-      inner.put(table, id, data);
+  Future<void> put(String table, String id, RowData data) {
+    writes.add(('put', table, id, data));
+    return inner.put(table, id, data);
+  }
 
   @override
   Future<RowData?> get(String table, String id) => inner.get(table, id);
@@ -204,6 +213,10 @@ void main() {
 
   Future<BattleRow> battleRow(Rows rows) async =>
       BattleRow.fromData('b-1', (await rows.get(_battles, 'b-1'))!);
+
+  /// The result of `b-1`, in the table no client reads.
+  Future<BattleResult> storedResult(Rows rows) async =>
+      ResultRow.fromData((await rows.get(_results, 'b-1'))!).result;
 
   group(BattlePlacement, () {
     test('stack decision 1 claims a running battle of its map, records '
@@ -350,9 +363,9 @@ void main() {
 
       final fixed = await warRows();
       await rows.put(
-        AppwriteIds.sectionsTableId,
+        AppwriteIds.sectionKeptTableId,
         's-1',
-        (await fixed.get(AppwriteIds.sectionsTableId, 's-1'))!,
+        (await fixed.get(AppwriteIds.sectionKeptTableId, 's-1'))!,
       );
       expect(await placement.sync(), ['b-1']);
 
@@ -362,8 +375,57 @@ void main() {
       expect(reporter.reports.last.$1, isA<StateError>());
     });
 
-    test('SOC-17 writes the result of a battle once it has ended, which '
-        'end_battle reads', () async {
+    test('takes the seed of a battle from the seeds table, which no client '
+        'reads, and reports a battle that has none', () async {
+      final rows = await warRows();
+      await rows.put(
+        AppwriteIds.battleSeedsTableId,
+        'b-1',
+        const SeedRow(seed: 987654321).toData(),
+      );
+      final host = hostOn();
+
+      expect(await rows.get(_battles, 'b-1'), isNot(contains('seed')));
+      expect(await placementOf(rows, host).sync(), ['b-1']);
+      expect(host['b-1']!.random.seed, 987654321);
+
+      final unseeded = await warRows();
+      await unseeded.delete(AppwriteIds.battleSeedsTableId, 'b-1');
+      expect(await placementOf(unseeded, hostOn()).sync(), isEmpty);
+      expect(
+        (reporter.reports.single.$1 as StateError).message,
+        contains(AppwriteIds.battleSeedsTableId),
+      );
+      expect(reporter.reports.single.$2, 'b-1');
+    });
+
+    test('decision 232 takes what a section keeps from its own table, which '
+        'no client reads, and reports a battle with a section that keeps '
+        'nothing', () async {
+      final rows = await warRows();
+      final host = hostOn();
+
+      expect(
+        await rows.get(AppwriteIds.sectionsTableId, 's-1'),
+        isNot(contains('kept')),
+      );
+      expect(await placementOf(rows, host).sync(), ['b-1']);
+      final section = host['b-1']!.state.sections['s-1']!;
+      expect((section.money, section.xp), (700, 40.0));
+
+      final empty = await warRows();
+      await empty.delete(AppwriteIds.sectionKeptTableId, 's-2');
+      expect(await placementOf(empty, hostOn()).sync(), isEmpty);
+      expect(
+        (reporter.reports.single.$1 as StateError).message,
+        contains(AppwriteIds.sectionKeptTableId),
+      );
+      expect(reporter.reports.single.$2, 'b-1');
+    });
+
+    test('SOC-17 decision 232 writes the result of a battle once it has '
+        'ended in the results table, which no client reads and end_battle '
+        'reads, never in its row', () async {
       final rows = await warRows();
       final host = hostOn();
       final placement = placementOf(rows, host);
@@ -397,7 +459,8 @@ void main() {
         (row.status, row.winner, row.host),
         (BattleStatus.ended, 'team-1', 'host-1'),
       );
-      final result = row.result!;
+      expect(await rows.get(_battles, 'b-1'), isNot(contains('result')));
+      final result = await storedResult(rows);
       expect(result.winner, 'team-1');
       // 2 section XP is the 20 % share of 10 XP its units earned (UNIT-14).
       expect(result.earned['s-1'], closeTo(10, 1e-9));
@@ -417,10 +480,10 @@ void main() {
       expect(result.sections['s-2']!.units.single.weapon, isNull);
     });
 
-    test('SOC-17 updates only the status, the winner and the result of an '
-        'ended battle: Appwrite starts end_battle on an update, not on the '
-        'upsert of a whole row', () async {
-      final rows = _UpdateRecordingRows(await warRows());
+    test('SOC-17 writes the result of an ended battle, then updates only its '
+        'status and winner: Appwrite starts end_battle on an update, not on '
+        'the upsert of a whole row, and end_battle reads the result', () async {
+      final rows = _RecordingRows(await warRows());
       final host = hostOn();
       final placement = placementOf(rows, host);
       await placement.sync();
@@ -435,18 +498,21 @@ void main() {
       );
       // Written by somebody else while the battle ran.
       await rows.inner.update(_battles, 'b-1', {'stats_done': true});
+      rows.writes.clear();
 
       expect(await placement.report(), ['b-1']);
 
-      final (table, id, columns) = rows.updates.single;
-      expect((table, id), (_battles, 'b-1'));
-      expect(columns.keys, unorderedEquals(['status', 'winner', 'result']));
+      expect(
+        [for (final (write, table, id, _) in rows.writes) (write, table, id)],
+        [('put', _results, 'b-1'), ('update', _battles, 'b-1')],
+      );
+      expect(rows.writes.last.$4.keys, unorderedEquals(['status', 'winner']));
       final row = await battleRow(rows);
       expect(
         (row.status, row.winner, row.statsDone),
         (BattleStatus.ended, 'team-2', true),
       );
-      expect(row.result!.winner, 'team-2');
+      expect((await storedResult(rows)).winner, 'team-2');
     });
 
     test("decision 249 writes an ended battle's whole log before its "
@@ -468,6 +534,7 @@ void main() {
 
       expect(await placement.report(), isEmpty);
       expect((await battleRow(rows)).status, BattleStatus.running);
+      expect(await rows.get(_results, 'b-1'), isNull);
       expect(reporter.reports.last.$2, 'b-1');
       expect(await placement.report(), ['b-1']);
       expect(logs.inner.logOf('b-1'), isNotEmpty);
@@ -512,15 +579,10 @@ void main() {
       bool section = true,
     }) async {
       if (section) {
-        await rows.put(
-          AppwriteIds.sectionsTableId,
-          id,
-          SectionRow(
-            id: id,
-            warId: 'w-1',
-            accountId: 'a-3',
-            kept: kept,
-          ).toData(),
+        await putSection(
+          rows,
+          SectionRow(id: id, warId: 'w-1', accountId: 'a-3'),
+          kept,
         );
       }
       final row = await battleRow(rows);
@@ -621,19 +683,14 @@ void main() {
       expect(reporter.reports.single.$1, isA<StateError>());
       expect(reporter.reports.single.$2, 'b-1');
       expect(host['b-1']!.state.sections, isNot(contains('s-3')));
-      await rows.put(
-        AppwriteIds.sectionsTableId,
-        's-3',
-        const SectionRow(
-          id: 's-3',
-          warId: 'w-1',
-          accountId: 'a-3',
-          kept: KeptSection(
-            money: 500,
-            xp: 0,
-            units: [KeptUnit(id: 's-3-commander', type: 'commander')],
-          ),
-        ).toData(),
+      await putSection(
+        rows,
+        const SectionRow(id: 's-3', warId: 'w-1', accountId: 'a-3'),
+        const KeptSection(
+          money: 500,
+          xp: 0,
+          units: [KeptUnit(id: 's-3-commander', type: 'commander')],
+        ),
       );
 
       await placement.sync();
