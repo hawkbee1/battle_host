@@ -50,8 +50,8 @@ battle_host serve --plan <plan> --maps <built maps> --map <id> [--map <id>...] \
 
 `serve` is the process of one container. It prepares the path searches of its maps, then
 every `--poll` seconds runs the battles placed on it and reports those that ended
-(`BattlePlacement`, over hawkbee's `bt_battles`, `bt_battle_seeds`, `bt_sections`,
-`bt_section_kept`, `bt_wars`, `bt_guilds` and `bt_hosts` tables):
+(`BattlePlacement`, over hawkbee's `bt_battles`, `bt_battle_seeds`, `bt_battle_results`,
+`bt_sections`, `bt_section_kept`, `bt_wars`, `bt_guilds` and `bt_hosts` tables):
 
 - **Address**: it writes its `--public-address` and the time in its `bt_hosts` row. Clients
   ask the `bt_battle_host` function for the address of their battle's host; `bt_hosts`
@@ -69,8 +69,10 @@ every `--poll` seconds runs the battles placed on it and reports those that ende
   battle it claims starts from its uploads,
   its own write-ahead log of it discarded. A battle it runs whose row names another host
   has moved: it stops running it, and its sockets close so that their clients look again.
-- **End**: once a battle has a winner, its row gets status `ended`, the winner and a
-  `BattleResult`, which triggers the `end_battle` function.
+- **End**: once a battle has a winner, its `BattleResult` goes to `bt_battle_results`,
+  which grants no client any permission (it holds every section's units, decision 232).
+  Then an update of its row sets status `ended` and the winner, which triggers the
+  `end_battle` function; that function reads the result.
 
 Every battle advances each second. Players and AI agents reach the endpoints on `--port`
 (`GET /v1/socket`, `POST /v1/battles/<battle>/commands`). SIGTERM (`docker stop`)

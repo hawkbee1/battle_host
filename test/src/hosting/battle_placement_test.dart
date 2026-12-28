@@ -12,6 +12,7 @@ import '../../helpers/fixtures.dart';
 import '../../helpers/orders.dart' show snapshotOf;
 
 const String _battles = AppwriteIds.battlesTableId;
+const String _results = AppwriteIds.battleResultsTableId;
 
 /// Puts the row of [section], and what it [kept] in the table no client
 /// reads.
@@ -126,24 +127,28 @@ final class _LosingRows implements Rows {
   Future<void> delete(String table, String id) => inner.delete(table, id);
 }
 
-/// Rows that remember which writes came as updates of some columns.
-final class _UpdateRecordingRows implements Rows {
+/// Rows that remember their writes in order: whole rows put, or updates of
+/// some columns.
+final class _RecordingRows implements Rows {
   new(this.inner);
 
   final MemoryRows inner;
 
-  /// The table, the row and the columns of each update, in order.
-  final updates = <(String, String, RowData)>[];
+  /// `put` or `update`, the table, the row and the columns of each write,
+  /// in order.
+  final writes = <(String, String, String, RowData)>[];
 
   @override
   Future<void> update(String table, String id, RowData data) {
-    updates.add((table, id, data));
+    writes.add(('update', table, id, data));
     return inner.update(table, id, data);
   }
 
   @override
-  Future<void> put(String table, String id, RowData data) =>
-      inner.put(table, id, data);
+  Future<void> put(String table, String id, RowData data) {
+    writes.add(('put', table, id, data));
+    return inner.put(table, id, data);
+  }
 
   @override
   Future<RowData?> get(String table, String id) => inner.get(table, id);
@@ -208,6 +213,10 @@ void main() {
 
   Future<BattleRow> battleRow(Rows rows) async =>
       BattleRow.fromData('b-1', (await rows.get(_battles, 'b-1'))!);
+
+  /// The result of `b-1`, in the table no client reads.
+  Future<BattleResult> storedResult(Rows rows) async =>
+      ResultRow.fromData((await rows.get(_results, 'b-1'))!).result;
 
   group(BattlePlacement, () {
     test('stack decision 1 claims a running battle of its map, records '
@@ -414,8 +423,9 @@ void main() {
       expect(reporter.reports.single.$2, 'b-1');
     });
 
-    test('SOC-17 writes the result of a battle once it has ended, which '
-        'end_battle reads', () async {
+    test('SOC-17 decision 232 writes the result of a battle once it has '
+        'ended in the results table, which no client reads and end_battle '
+        'reads, never in its row', () async {
       final rows = await warRows();
       final host = hostOn();
       final placement = placementOf(rows, host);
@@ -449,7 +459,8 @@ void main() {
         (row.status, row.winner, row.host),
         (BattleStatus.ended, 'team-1', 'host-1'),
       );
-      final result = row.result!;
+      expect(await rows.get(_battles, 'b-1'), isNot(contains('result')));
+      final result = await storedResult(rows);
       expect(result.winner, 'team-1');
       // 2 section XP is the 20 % share of 10 XP its units earned (UNIT-14).
       expect(result.earned['s-1'], closeTo(10, 1e-9));
@@ -469,10 +480,10 @@ void main() {
       expect(result.sections['s-2']!.units.single.weapon, isNull);
     });
 
-    test('SOC-17 updates only the status, the winner and the result of an '
-        'ended battle: Appwrite starts end_battle on an update, not on the '
-        'upsert of a whole row', () async {
-      final rows = _UpdateRecordingRows(await warRows());
+    test('SOC-17 writes the result of an ended battle, then updates only its '
+        'status and winner: Appwrite starts end_battle on an update, not on '
+        'the upsert of a whole row, and end_battle reads the result', () async {
+      final rows = _RecordingRows(await warRows());
       final host = hostOn();
       final placement = placementOf(rows, host);
       await placement.sync();
@@ -487,18 +498,21 @@ void main() {
       );
       // Written by somebody else while the battle ran.
       await rows.inner.update(_battles, 'b-1', {'stats_done': true});
+      rows.writes.clear();
 
       expect(await placement.report(), ['b-1']);
 
-      final (table, id, columns) = rows.updates.single;
-      expect((table, id), (_battles, 'b-1'));
-      expect(columns.keys, unorderedEquals(['status', 'winner', 'result']));
+      expect(
+        [for (final (write, table, id, _) in rows.writes) (write, table, id)],
+        [('put', _results, 'b-1'), ('update', _battles, 'b-1')],
+      );
+      expect(rows.writes.last.$4.keys, unorderedEquals(['status', 'winner']));
       final row = await battleRow(rows);
       expect(
         (row.status, row.winner, row.statsDone),
         (BattleStatus.ended, 'team-2', true),
       );
-      expect(row.result!.winner, 'team-2');
+      expect((await storedResult(rows)).winner, 'team-2');
     });
 
     test("decision 249 writes an ended battle's whole log before its "
@@ -520,6 +534,7 @@ void main() {
 
       expect(await placement.report(), isEmpty);
       expect((await battleRow(rows)).status, BattleStatus.running);
+      expect(await rows.get(_results, 'b-1'), isNull);
       expect(reporter.reports.last.$2, 'b-1');
       expect(await placement.report(), ['b-1']);
       expect(logs.inner.logOf('b-1'), isNotEmpty);

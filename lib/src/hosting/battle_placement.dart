@@ -38,9 +38,9 @@ import 'package:hawkbee_schema/hawkbee_schema.dart';
 /// log is all uploaded, so that another host takes them at once.
 ///
 /// Once a battle has ended, [report] writes its whole log in the
-/// [battleLogs] (decision 249), then its result
-/// in its row (status `ended`, winner, `BattleResult`), which triggers
-/// `end_battle` (M5 Issue 18).
+/// [battleLogs] (decision 249), then its `BattleResult` in the results
+/// table, which no client reads (decision 232), then its status `ended` and
+/// its winner in its row, whose update triggers `end_battle` (M5 Issue 18).
 /// {@endtemplate}
 final class BattlePlacement {
   /// {@macro battle_placement}
@@ -85,6 +85,7 @@ final class BattlePlacement {
   final _reported = <String>{};
 
   static const String _battles = AppwriteIds.battlesTableId;
+  static const String _results = AppwriteIds.battleResultsTableId;
   static const String _hosts = AppwriteIds.hostsTableId;
 
   /// Writes its `hosts` row, lets go of the battles that moved, claims the
@@ -228,7 +229,7 @@ final class BattlePlacement {
     return again != null && BattleRow.fromData(row.id, again).host == hostId;
   }
 
-  /// Writes the log and the result of each battle it runs that
+  /// Writes the log, the result and the end of each battle it runs that
   /// has ended and is not reported yet; returns those battles. A battle
   /// whose logs fail to be written is reported and tried again at the next
   /// sync.
@@ -245,19 +246,23 @@ final class BattlePlacement {
         await reporter.report(error, stackTrace, battleId: battle.id);
         continue;
       }
-      final ended = BattleRow.fromData(battle.id, data)
-          .copyWith(
-            status: BattleStatus.ended,
-            winner: winner.team,
-            result: resultOf(battle, _setups[battle.id]),
-          )
-          .toData();
+      // The result first, in its own table, which no client reads: it holds
+      // every section's units (decision 232). `bt_end_battle` reads it once
+      // the update of the battle's row below starts it.
+      await rows.put(
+        _results,
+        battle.id,
+        ResultRow(result: resultOf(battle, _setups[battle.id])).toData(),
+      );
+      final ended = BattleRow.fromData(
+        battle.id,
+        data,
+      ).copyWith(status: BattleStatus.ended, winner: winner.team).toData();
       // Only the columns the host owns, and with an update: Appwrite starts
       // `bt_end_battle` (SOC-17) on the table's update event, which the
       // upsert of a whole row does not send.
       await rows.update(_battles, battle.id, {
-        for (final column in const ['status', 'winner', 'result'])
-          column: ended[column],
+        for (final column in const ['status', 'winner']) column: ended[column],
       });
       _reported.add(battle.id);
       done.add(battle.id);
