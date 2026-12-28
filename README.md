@@ -51,7 +51,7 @@ battle_host serve --plan <plan> --maps <built maps> --map <id> [--map <id>...] \
 `serve` is the process of one container. It prepares the path searches of its maps, then
 every `--poll` seconds runs the battles placed on it and reports those that ended
 (`BattlePlacement`, over hawkbee's `bt_battles`, `bt_battle_seeds`, `bt_sections`,
-`bt_wars`, `bt_guilds` and `bt_hosts` tables):
+`bt_section_kept`, `bt_wars`, `bt_guilds` and `bt_hosts` tables):
 
 - **Address**: it writes its `--public-address` and the time in its `bt_hosts` row. Clients
   ask the `bt_battle_host` function for the address of their battle's host; `bt_hosts`
@@ -63,7 +63,10 @@ every `--poll` seconds runs the battles placed on it and reports those that ende
   container's `HOSTNAME` by default), and runs the battles that name it: recovered from
   their snapshot, or started from their rows. Its seed comes from `bt_battle_seeds`, which
   grants no client any permission: every signed-in account reads `bt_battles`, and with the
-  seed a player could foresee the battle's draws. A battle it claims starts from its uploads,
+  seed a player could foresee the battle's draws. What each section keeps (money, spare
+  weapons, units) comes from `bt_section_kept`, which grants none either: every signed-in
+  account reads `bt_sections`, and other sections' units are hidden (decision 232). A
+  battle it claims starts from its uploads,
   its own write-ahead log of it discarded. A battle it runs whose row names another host
   has moved: it stops running it, and its sockets close so that their clients look again.
 - **End**: once a battle has a winner, its row gets status `ended`, the winner and a

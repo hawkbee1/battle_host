@@ -63,6 +63,7 @@ void main() {
     final source = await warRows();
     final copies = {
       AppwriteIds.warsTableId: {'w-1': id('w')},
+      AppwriteIds.sectionKeptTableId: {'s-1': id('s1'), 's-2': id('s2')},
       AppwriteIds.sectionsTableId: {'s-1': id('s1'), 's-2': id('s2')},
     };
     for (final MapEntry(key: table, value: ids) in copies.entries) {

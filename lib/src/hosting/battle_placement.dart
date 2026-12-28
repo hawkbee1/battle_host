@@ -264,14 +264,15 @@ final class BattlePlacement {
   }
 
   /// The setup of the running battle [row]: its teams in the order of its
-  /// row, each section as its row keeps it (UNIT-30), its guild role
+  /// row, each section with what it keeps (UNIT-30), its guild role
   /// (SOC-50), and the money floor of its war (SOC-10). Its settings are
   /// `battle.yaml`'s, except those its row overrides (decisions 172, 238).
-  /// Its seed comes from the seeds table, which no client reads: the row of
-  /// a battle, which every signed-in account reads, holds none.
+  /// Its seed and what each section keeps come from tables no client reads:
+  /// the rows of a battle and of a section, which every signed-in account
+  /// reads, hold neither (decision 232).
   ///
-  /// Throws a [StateError] for a war, section, guild or seed with no row, a
-  /// [GameDataException] for settings the plan refuses, and a
+  /// Throws a [StateError] for a war, section, guild, seed or keep with no
+  /// row, a [GameDataException] for settings the plan refuses, and a
   /// [FormatException] for a tree step of no evolvable stat.
   Future<BattleSetup> setupOf(BattleRow row) async {
     final war = WarRow.fromData(
@@ -313,7 +314,9 @@ final class BattlePlacement {
             await _row(AppwriteIds.guildsTableId, guildId),
           );
     final stats = {for (final stat in EvolvableStat.values) stat.key: stat};
-    final kept = section.kept;
+    final kept = KeptRow.fromData(
+      await _row(AppwriteIds.sectionKeptTableId, id),
+    ).kept;
     return SectionSetup(
       id: id,
       accountId: section.accountId,

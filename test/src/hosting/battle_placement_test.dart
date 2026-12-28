@@ -13,6 +13,17 @@ import '../../helpers/orders.dart' show snapshotOf;
 
 const String _battles = AppwriteIds.battlesTableId;
 
+/// Puts the row of [section], and what it [kept] in the table no client
+/// reads.
+Future<void> putSection(Rows rows, SectionRow section, KeptSection kept) async {
+  await rows.put(AppwriteIds.sectionsTableId, section.id, section.toData());
+  await rows.put(
+    AppwriteIds.sectionKeptTableId,
+    section.id,
+    KeptRow(kept: kept).toData(),
+  );
+}
+
 /// A war `w-1` with a running battle `b-1` on the valley: `s-1` (team-1,
 /// chief of `g-1`, a commander with a tree and a machine gun, spare
 /// weapons) and `s-2` (team-2, a commander).
@@ -28,44 +39,33 @@ Future<MemoryRows> warRows({
     'w-1',
     const WarRow(id: 'w-1', minStartingMoney: 500).toData(),
   );
-  await rows.put(
-    AppwriteIds.sectionsTableId,
-    's-1',
-    SectionRow(
-      id: 's-1',
-      warId: 'w-1',
-      accountId: 'a-1',
-      guildId: 'g-1',
-      kept: KeptSection(
-        money: 700,
-        xp: 40,
-        weapons: const ['anti_tank'],
-        units: [
-          KeptUnit(
-            id: 'c-1',
-            type: 'commander',
-            xpEarned: 12,
-            xpUnspent: 3,
-            tree: tree,
-            weapon: 'machine_gun',
-          ),
-        ],
-      ),
-    ).toData(),
+  await putSection(
+    rows,
+    const SectionRow(id: 's-1', warId: 'w-1', accountId: 'a-1', guildId: 'g-1'),
+    KeptSection(
+      money: 700,
+      xp: 40,
+      weapons: const ['anti_tank'],
+      units: [
+        KeptUnit(
+          id: 'c-1',
+          type: 'commander',
+          xpEarned: 12,
+          xpUnspent: 3,
+          tree: tree,
+          weapon: 'machine_gun',
+        ),
+      ],
+    ),
   );
-  await rows.put(
-    AppwriteIds.sectionsTableId,
-    's-2',
-    const SectionRow(
-      id: 's-2',
-      warId: 'w-1',
-      accountId: 'a-2',
-      kept: KeptSection(
-        money: 100,
-        xp: 0,
-        units: [KeptUnit(id: 'c-2', type: 'commander')],
-      ),
-    ).toData(),
+  await putSection(
+    rows,
+    const SectionRow(id: 's-2', warId: 'w-1', accountId: 'a-2'),
+    const KeptSection(
+      money: 100,
+      xp: 0,
+      units: [KeptUnit(id: 'c-2', type: 'commander')],
+    ),
   );
   await rows.put(
     AppwriteIds.guildsTableId,
@@ -324,9 +324,9 @@ void main() {
 
       final fixed = await warRows();
       await rows.put(
-        AppwriteIds.sectionsTableId,
+        AppwriteIds.sectionKeptTableId,
         's-1',
-        (await fixed.get(AppwriteIds.sectionsTableId, 's-1'))!,
+        (await fixed.get(AppwriteIds.sectionKeptTableId, 's-1'))!,
       );
       expect(await placement.sync(), ['b-1']);
 
@@ -356,6 +356,30 @@ void main() {
       expect(
         (reporter.reports.single.$1 as StateError).message,
         contains(AppwriteIds.battleSeedsTableId),
+      );
+      expect(reporter.reports.single.$2, 'b-1');
+    });
+
+    test('decision 232 takes what a section keeps from its own table, which '
+        'no client reads, and reports a battle with a section that keeps '
+        'nothing', () async {
+      final rows = await warRows();
+      final host = hostOn();
+
+      expect(
+        await rows.get(AppwriteIds.sectionsTableId, 's-1'),
+        isNot(contains('kept')),
+      );
+      expect(await placementOf(rows, host).sync(), ['b-1']);
+      final section = host['b-1']!.state.sections['s-1']!;
+      expect((section.money, section.xp), (700, 40.0));
+
+      final empty = await warRows();
+      await empty.delete(AppwriteIds.sectionKeptTableId, 's-2');
+      expect(await placementOf(empty, hostOn()).sync(), isEmpty);
+      expect(
+        (reporter.reports.single.$1 as StateError).message,
+        contains(AppwriteIds.sectionKeptTableId),
       );
       expect(reporter.reports.single.$2, 'b-1');
     });
@@ -478,15 +502,10 @@ void main() {
       bool section = true,
     }) async {
       if (section) {
-        await rows.put(
-          AppwriteIds.sectionsTableId,
-          id,
-          SectionRow(
-            id: id,
-            warId: 'w-1',
-            accountId: 'a-3',
-            kept: kept,
-          ).toData(),
+        await putSection(
+          rows,
+          SectionRow(id: id, warId: 'w-1', accountId: 'a-3'),
+          kept,
         );
       }
       final row = await battleRow(rows);
@@ -587,19 +606,14 @@ void main() {
       expect(reporter.reports.single.$1, isA<StateError>());
       expect(reporter.reports.single.$2, 'b-1');
       expect(host['b-1']!.state.sections, isNot(contains('s-3')));
-      await rows.put(
-        AppwriteIds.sectionsTableId,
-        's-3',
-        const SectionRow(
-          id: 's-3',
-          warId: 'w-1',
-          accountId: 'a-3',
-          kept: KeptSection(
-            money: 500,
-            xp: 0,
-            units: [KeptUnit(id: 's-3-commander', type: 'commander')],
-          ),
-        ).toData(),
+      await putSection(
+        rows,
+        const SectionRow(id: 's-3', warId: 'w-1', accountId: 'a-3'),
+        const KeptSection(
+          money: 500,
+          xp: 0,
+          units: [KeptUnit(id: 's-3-commander', type: 'commander')],
+        ),
       );
 
       await placement.sync();
