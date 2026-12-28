@@ -78,13 +78,17 @@ void main() {
       }
     }
     await put(
+      AppwriteIds.battleSeedsTableId,
+      id('b'),
+      const SeedRow(seed: 3).toData(),
+    );
+    await put(
       AppwriteIds.battlesTableId,
       id('b'),
       BattleRow(
         id: id('b'),
         warId: id('w'),
         mapId: 'valley',
-        seed: 3,
         status: BattleStatus.running,
         teams: {
           'team-1': [id('s1')],

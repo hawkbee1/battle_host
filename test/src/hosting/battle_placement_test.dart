@@ -79,7 +79,6 @@ Future<MemoryRows> warRows({
       id: 'b-1',
       warId: 'w-1',
       mapId: mapId,
-      seed: 3,
       settings: settings,
       status: BattleStatus.running,
       host: host,
@@ -88,6 +87,11 @@ Future<MemoryRows> warRows({
         'team-2': ['s-2'],
       },
     ).toData(),
+  );
+  await rows.put(
+    AppwriteIds.battleSeedsTableId,
+    'b-1',
+    const SeedRow(seed: 3).toData(),
   );
   return rows;
 }
@@ -330,6 +334,30 @@ void main() {
       await missing.delete(AppwriteIds.sectionsTableId, 's-2');
       expect(await placementOf(missing, hostOn()).sync(), isEmpty);
       expect(reporter.reports.last.$1, isA<StateError>());
+    });
+
+    test('takes the seed of a battle from the seeds table, which no client '
+        'reads, and reports a battle that has none', () async {
+      final rows = await warRows();
+      await rows.put(
+        AppwriteIds.battleSeedsTableId,
+        'b-1',
+        const SeedRow(seed: 987654321).toData(),
+      );
+      final host = hostOn();
+
+      expect(await rows.get(_battles, 'b-1'), isNot(contains('seed')));
+      expect(await placementOf(rows, host).sync(), ['b-1']);
+      expect(host['b-1']!.random.seed, 987654321);
+
+      final unseeded = await warRows();
+      await unseeded.delete(AppwriteIds.battleSeedsTableId, 'b-1');
+      expect(await placementOf(unseeded, hostOn()).sync(), isEmpty);
+      expect(
+        (reporter.reports.single.$1 as StateError).message,
+        contains(AppwriteIds.battleSeedsTableId),
+      );
+      expect(reporter.reports.single.$2, 'b-1');
     });
 
     test('SOC-17 writes the result of a battle once it has ended, which '
