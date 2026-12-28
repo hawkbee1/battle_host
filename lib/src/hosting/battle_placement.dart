@@ -245,18 +245,20 @@ final class BattlePlacement {
         await reporter.report(error, stackTrace, battleId: battle.id);
         continue;
       }
-      final result = resultOf(battle, _setups[battle.id]);
-      await rows.put(
-        _battles,
-        battle.id,
-        BattleRow.fromData(battle.id, data)
-            .copyWith(
-              status: BattleStatus.ended,
-              winner: winner.team,
-              result: result,
-            )
-            .toData(),
-      );
+      final ended = BattleRow.fromData(battle.id, data)
+          .copyWith(
+            status: BattleStatus.ended,
+            winner: winner.team,
+            result: resultOf(battle, _setups[battle.id]),
+          )
+          .toData();
+      // Only the columns the host owns, and with an update: Appwrite starts
+      // `bt_end_battle` (SOC-17) on the table's update event, which the
+      // upsert of a whole row does not send.
+      await rows.update(_battles, battle.id, {
+        for (final column in const ['status', 'winner', 'result'])
+          column: ended[column],
+      });
       _reported.add(battle.id);
       done.add(battle.id);
     }
